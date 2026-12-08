@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.27.0
+# pragma-jennifer-version: >=0.29.0
 
 # d64 - the shared primitives every other topic builds on.
 # Spliced into d64.j via include - not a standalone module.
@@ -68,7 +68,7 @@ func setBit(value as int, bit as int) {
  * @return {int} the new value
  */
 func clearBit(value as int, bit as int) {
-    return $value & (~ (1 << $bit) & 0xff);
+    return $value & (~(1 << $bit) & 0xff);
 }
 
 /**
