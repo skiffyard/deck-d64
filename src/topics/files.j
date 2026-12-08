@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.27.0
+# pragma-jennifer-version: >=0.29.0
 
 # d64 - files: reading, writing and scratching the block chains.
 # Spliced into d64.j via include - not a standalone module.
@@ -31,7 +31,7 @@ export def struct Program {
  * @example
  *   len(chainOf($img, $entry.track, $entry.sector));   # the file's block count
  */
-export func chainOf(img as Image, track as int, sector as int) {
+export func chainOf(img as Image, track as int, sector as int) as list of Link {
     def chain as list of Link;
     def t as int init $track;
     def s as int init $sector;
@@ -64,7 +64,7 @@ export func chainOf(img as Image, track as int, sector as int) {
  * @example
  *   readChain($img, 17, 0);
  */
-export func readChain(img as Image, track as int, sector as int) {
+export func readChain(img as Image, track as int, sector as int) as bytes {
     # Collect each block's payload and join once: appending 254 bytes at a
     # time through the interpreter dominated reading a large file.
     def parts as list of bytes;
@@ -104,7 +104,7 @@ export func readChain(img as Image, track as int, sector as int) {
  * @example
  *   def raw as bytes init readFile($img, "hello");
  */
-export func readFile(img as Image, name as string) {
+export func readFile(img as Image, name as string) as bytes {
     def entry as Entry init findFile($img, $name);
     if ($entry.kind == FileType.Del) {
         fail("\"" + $name + "\" is a DEL entry, not a file - its first-block" +
@@ -129,7 +129,7 @@ export func readFile(img as Image, name as string) {
  * @example
  *   readText($img, "readme");
  */
-export func readText(img as Image, name as string) {
+export func readText(img as Image, name as string) as string {
     return fromPetscii(readFile($img, $name));
 }
 
@@ -143,7 +143,7 @@ export func readText(img as Image, name as string) {
  * @example
  *   readProgram($img, "hello").address;   # 2049 - the BASIC start on a C64
  */
-export func readProgram(img as Image, name as string) {
+export func readProgram(img as Image, name as string) as Program {
     def raw as bytes init readFile($img, $name);
     if (len($raw) < 2) {
         fail("\"" + $name + "\" is " + convert.toString(len($raw)) +
@@ -173,7 +173,7 @@ export func readProgram(img as Image, name as string) {
  * @example
  *   $img = writeFile($img, "hello", FileType.Prg, $bytes);
  */
-export func writeFile(img as Image, name as string, kind as FileType, data as bytes) {
+export func writeFile(img as Image, name as string, kind as FileType, data as bytes) as Image {
     checkWritable($img, $name, $kind);
     def blocks as int init blocksForBytes(len($data));
     def slot as int init freeSlotIndex($img);
@@ -218,7 +218,7 @@ export func writeFile(img as Image, name as string, kind as FileType, data as by
  * @example
  *   $img = writeText($img, "readme", FileType.Seq, "hello\nworld\n");
  */
-export func writeText(img as Image, name as string, kind as FileType, text as string) {
+export func writeText(img as Image, name as string, kind as FileType, text as string) as Image {
     return writeFile($img, $name, $kind, toPetscii($text));
 }
 
@@ -234,7 +234,7 @@ export func writeText(img as Image, name as string, kind as FileType, text as st
  * @example
  *   $img = writeProgram($img, "hello", 2049, $basic);
  */
-export func writeProgram(img as Image, name as string, address as int, data as bytes) {
+export func writeProgram(img as Image, name as string, address as int, data as bytes) as Image {
     if ($address < 0 or $address > 0xffff) {
         fail("a load address is 0 to 65535, not " + convert.toString($address));
     }
@@ -264,7 +264,7 @@ export func writeProgram(img as Image, name as string, address as int, data as b
  * @example
  *   $img = updateFile($img, "hello", FileType.Prg, $newBytes);
  */
-export func updateFile(img as Image, name as string, kind as FileType, data as bytes) {
+export func updateFile(img as Image, name as string, kind as FileType, data as bytes) as Image {
     def out as Image init $img;
     if (hasFile($out, $name)) {
         $out = deleteFile($out, $name);
@@ -286,7 +286,7 @@ export func updateFile(img as Image, name as string, kind as FileType, data as b
  * @example
  *   $img = deleteFile($img, "hello");
  */
-export func deleteFile(img as Image, name as string) {
+export func deleteFile(img as Image, name as string) as Image {
     def entry as Entry init findFile($img, $name);
     if ($entry.locked) {
         fail("\"" + $name + "\" is locked - unlock it before scratching it");
@@ -481,7 +481,7 @@ export def struct FileInfo {
  *   $info.loadAddress;    # 2049 for a BASIC program
  *   len($info.chain);     # same as $info.blocks
  */
-export func fileInfo(img as Image, name as string) {
+export func fileInfo(img as Image, name as string) as FileInfo {
     return entryInfo($img, findFile($img, $name));
 }
 
@@ -495,7 +495,7 @@ export func fileInfo(img as Image, name as string) {
  *       io.printf("%s %d bytes\n", $i.entry.name, $i.size);
  *   }
  */
-export func listFileInfo(img as Image) {
+export func listFileInfo(img as Image) as list of FileInfo {
     def out as list of FileInfo;
     for (def e in listFiles($img)) {
         $out[] = entryInfo($img, $e);
@@ -573,7 +573,7 @@ func loadAddressOf(img as Image, entry as Entry, chain as list of Link, size as 
  *   $img = patchFile($img, "demo", 2, toPetscii("hi"));
  *   readFile($img, "demo")[2];   # $48
  */
-export func patchFile(img as Image, name as string, offset as int, data as bytes) {
+export func patchFile(img as Image, name as string, offset as int, data as bytes) as Image {
     if (len($data) == 0) {
         fail("a patch needs at least one byte");
     }

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.27.0
+# pragma-jennifer-version: >=0.29.0
 
 # d64 - the Block Availability Map: what is free, what is taken, and the
 # disk header that shares sector 18/0 with it.
@@ -18,7 +18,7 @@
  * @example
  *   hasBamEntry(formatDisk("d", "01"), 18);   # true
  */
-export func hasBamEntry(img as Image, track as int) {
+export func hasBamEntry(img as Image, track as int) as bool {
     if ($track < 1 or $track > $img.tracks) {
         return false;
     }
@@ -39,7 +39,7 @@ export func hasBamEntry(img as Image, track as int) {
  * @example
  *   isFree(formatDisk("d", "01"), 18, 0);   # false - that is the BAM itself
  */
-export func isFree(img as Image, track as int, sector as int) {
+export func isFree(img as Image, track as int, sector as int) as bool {
     checkedOffset($img, $track, $sector);
     def at as int init bamEntryOffset($img.format, $track);
     if ($at < 0) {
@@ -60,7 +60,7 @@ export func isFree(img as Image, track as int, sector as int) {
  * @example
  *   isAllocated(formatDisk("d", "01"), 18, 1);   # true
  */
-export func isAllocated(img as Image, track as int, sector as int) {
+export func isAllocated(img as Image, track as int, sector as int) as bool {
     return not isFree($img, $track, $sector);
 }
 
@@ -75,7 +75,7 @@ export func isAllocated(img as Image, track as int, sector as int) {
  *   trackBlocksFree(formatDisk("d", "01"), 1);    # 21
  *   trackBlocksFree(formatDisk("d", "01"), 18);   # 17 of 19
  */
-export func trackBlocksFree(img as Image, track as int) {
+export func trackBlocksFree(img as Image, track as int) as int {
     if ($track < 1 or $track > $img.tracks) {
         fail("track " + convert.toString($track) + " is outside 1-" +
             convert.toString($img.tracks) + " on this image");
@@ -98,7 +98,7 @@ export func trackBlocksFree(img as Image, track as int) {
  * @example
  *   blocksFree(formatDisk("sample", "01"));   # 664
  */
-export func blocksFree(img as Image) {
+export func blocksFree(img as Image) as int {
     # one BAM read, not one per track: writeFile asks for this before every
     # file, and trackBlocksFree would re-slice the same sector 35 times
     def bam as bytes init readSector($img, DIRECTORY_TRACK, BAM_SECTOR);
@@ -126,7 +126,7 @@ export func blocksFree(img as Image) {
  * @example
  *   $img = allocateSector($img, 17, 0);
  */
-export func allocateSector(img as Image, track as int, sector as int) {
+export func allocateSector(img as Image, track as int, sector as int) as Image {
     # checked first: isFree reports such a track as taken, which would
     # misreport it as "already allocated"
     if (bamEntryOffset($img.format, $track) < 0) {
@@ -161,7 +161,7 @@ export func allocateSector(img as Image, track as int, sector as int) {
  * @example
  *   $img = freeSector($img, 17, 0);
  */
-export func freeSector(img as Image, track as int, sector as int) {
+export func freeSector(img as Image, track as int, sector as int) as Image {
     if (bamEntryOffset($img.format, $track) < 0) {
         fail("track " + convert.toString($track) + " has no BAM entry under " +
             formatName($img.format));
@@ -197,7 +197,7 @@ export func freeSector(img as Image, track as int, sector as int) {
  * @example
  *   def first as Link init nextFreeSector($img, Link{track: 0, sector: 0}, 10);
  */
-export func nextFreeSector(img as Image, near as Link, interleave as int) {
+export func nextFreeSector(img as Image, near as Link, interleave as int) as Link {
     if ($interleave < 1) {
         fail("an interleave is 1 or more, not " + convert.toString($interleave));
     }
@@ -265,7 +265,7 @@ func freeBlockNear(
  * @example
  *   trackSearchOrder(formatDisk("d", "01"), 0)[0];   # 17
  */
-export func trackSearchOrder(img as Image, preferred as int) {
+export func trackSearchOrder(img as Image, preferred as int) as list of int {
     def order as list of int;
     def first as int init 0;
     if ($preferred >= 1 and $preferred <= $img.tracks and $preferred != DIRECTORY_TRACK and
@@ -394,7 +394,7 @@ func releaseIn(bam as bytes, format as DiskFormat, track as int, sector as int) 
  * @example
  *   diskName(formatDisk("sample disk", "01"));   # "sample disk"
  */
-export func diskName(img as Image) {
+export func diskName(img as Image) as string {
     return diskNameIn($img, Charset.Shifted);
 }
 
@@ -410,7 +410,7 @@ export func diskName(img as Image) {
  * @example
  *   diskNameIn($img, Charset.Unshifted);
  */
-export func diskNameIn(img as Image, charset as Charset) {
+export func diskNameIn(img as Image, charset as Charset) as string {
     def at as int init headerOffsetFor($img.format);
     def bam as bytes init readSector($img, DIRECTORY_TRACK, BAM_SECTOR);
     return decodeNameIn($bam[$at..$at + MAX_FILENAME], $charset);
@@ -426,7 +426,7 @@ export func diskNameIn(img as Image, charset as Charset) {
  * @example
  *   $img = setDiskName($img, "work disk");
  */
-export func setDiskName(img as Image, name as string) {
+export func setDiskName(img as Image, name as string) as Image {
     def at as int init headerOffsetFor($img.format);
     def label as bytes init encodeName($name);
     def bam as bytes init readSector($img, DIRECTORY_TRACK, BAM_SECTOR);
@@ -444,7 +444,7 @@ export func setDiskName(img as Image, name as string) {
  * @example
  *   diskId(formatDisk("sample", "01"));   # "01"
  */
-export func diskId(img as Image) {
+export func diskId(img as Image) as string {
     def at as int init headerOffsetFor($img.format) + 0x12;
     def bam as bytes init readSector($img, DIRECTORY_TRACK, BAM_SECTOR);
     return decodeName($bam[$at..$at + 2]);
@@ -463,7 +463,7 @@ export func diskId(img as Image) {
  * @example
  *   $img = setDiskId($img, "aa");
  */
-export func setDiskId(img as Image, id as string) {
+export func setDiskId(img as Image, id as string) as Image {
     def at as int init headerOffsetFor($img.format) + 0x12;
     def code as bytes init encodeDiskId($id);
     def bam as bytes init readSector($img, DIRECTORY_TRACK, BAM_SECTOR);
@@ -480,7 +480,7 @@ export func setDiskId(img as Image, id as string) {
  * @example
  *   dosType(formatDisk("sample", "01"));   # "2a"
  */
-export func dosType(img as Image) {
+export func dosType(img as Image) as string {
     def at as int init headerOffsetFor($img.format) + 0x15;
     def bam as bytes init readSector($img, DIRECTORY_TRACK, BAM_SECTOR);
     return decodeName($bam[$at..$at + 2]);
@@ -497,6 +497,6 @@ export func dosType(img as Image) {
  * @example
  *   dosVersion(formatDisk("sample", "01"));   # 65
  */
-export func dosVersion(img as Image) {
+export func dosVersion(img as Image) as int {
     return readSector($img, DIRECTORY_TRACK, BAM_SECTOR)[2];
 }

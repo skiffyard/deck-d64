@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.27.0
+# pragma-jennifer-version: >=0.29.0
 
 # d64 - formatting a disk, and the four BAM layouts a D64 may carry.
 # Spliced into d64.j via include - not a standalone module.
@@ -95,7 +95,7 @@ export def const HEADER_OFFSET_PROLOGIC as int init 0xa4;
  * @example
  *   formatName(DiskFormat.DolphinDos);   # "dolphindos"
  */
-export func formatName(format as DiskFormat) {
+export func formatName(format as DiskFormat) as string {
     match ($format) {
         when Cbm { return "cbm"; }
         when SpeedDos { return "speeddos"; }
@@ -114,7 +114,7 @@ export func formatName(format as DiskFormat) {
  * @example
  *   formatFromName("SpeedDOS");   # DiskFormat.SpeedDos
  */
-export func formatFromName(name as string) {
+export func formatFromName(name as string) as DiskFormat {
     match (strings.lower(strings.trim($name))) {
         when "cbm", "1541", "commodore" { return DiskFormat.Cbm; }
         when "speeddos", "speed-dos", "speed" { return DiskFormat.SpeedDos; }
@@ -133,7 +133,7 @@ export func formatFromName(name as string) {
  * @example
  *   formatTracks(DiskFormat.SpeedDos);   # 40
  */
-export func formatTracks(format as DiskFormat) {
+export func formatTracks(format as DiskFormat) as int {
     if ($format == DiskFormat.Cbm) {
         return TRACKS_STANDARD;
     }
@@ -148,7 +148,7 @@ export func formatTracks(format as DiskFormat) {
  * @example
  *   headerOffsetFor(DiskFormat.PrologicDos);   # 164
  */
-export func headerOffsetFor(format as DiskFormat) {
+export func headerOffsetFor(format as DiskFormat) as int {
     if ($format == DiskFormat.PrologicDos) {
         return HEADER_OFFSET_PROLOGIC;
     }
@@ -171,7 +171,7 @@ export func headerOffsetFor(format as DiskFormat) {
  *   bamEntryOffset(DiskFormat.SpeedDos, 36);     # 192
  *   bamEntryOffset(DiskFormat.Cbm, 36);          # -1
  */
-export func bamEntryOffset(format as DiskFormat, track as int) {
+export func bamEntryOffset(format as DiskFormat, track as int) as int {
     if ($track < 1 or $track > TRACKS_MAX) {
         fail("track " + convert.toString($track) + " is outside 1-42");
     }
@@ -208,7 +208,7 @@ export func bamEntryOffset(format as DiskFormat, track as int) {
  * @example
  *   detectFormat(readSector($img, 18, 0), $img.tracks);
  */
-export func detectFormat(bam as bytes, tracks as int) {
+export func detectFormat(bam as bytes, tracks as int) as DiskFormat {
     if (len($bam) < SECTOR_SIZE or $tracks <= TRACKS_STANDARD) {
         return DiskFormat.Cbm;
     }
@@ -258,7 +258,7 @@ func looksLikeBamRegion(bam as bytes, offset as int) {
  *   def opts as FormatOptions init defaultFormatOptions();
  *   $opts.tracks = 40;
  */
-export func defaultFormatOptions() {
+export func defaultFormatOptions() as FormatOptions {
     return FormatOptions{
         tracks: TRACKS_STANDARD,
         format: DiskFormat.Cbm,
@@ -284,7 +284,7 @@ export func defaultFormatOptions() {
  *   def img as Image init formatDisk("sample disk", "01");
  *   blocksFree($img);   # 664
  */
-export func formatDisk(name as string, id as string) {
+export func formatDisk(name as string, id as string) as Image {
     return formatDiskWith(defaultFormatOptions(), $name, $id);
 }
 
@@ -311,7 +311,7 @@ export func formatDisk(name as string, id as string) {
  *   def img as Image init formatDiskWith($opts, "40 track", "sd");
  *   blocksFree($img);   # 749
  */
-export func formatDiskWith(options as FormatOptions, name as string, id as string) {
+export func formatDiskWith(options as FormatOptions, name as string, id as string) as Image {
     def opts as FormatOptions init resolveFormatOptions($options);
     def img as Image init Image{
         data: zeroBytes(imageSize($opts.tracks, $opts.errorInfo)),
@@ -341,7 +341,7 @@ export func formatDiskWith(options as FormatOptions, name as string, id as strin
  * @example
  *   $img = reformat($img, "empty again", "02");
  */
-export func reformat(img as Image, name as string, id as string) {
+export func reformat(img as Image, name as string, id as string) as Image {
     return reformatWith($img, fullOptions(0), $name, $id);
 }
 
@@ -364,7 +364,7 @@ export func reformat(img as Image, name as string, id as string) {
  *   $img = quickFormat($img, "empty again");
  *   len(listFiles($img));   # 0
  */
-export func quickFormat(img as Image, name as string) {
+export func quickFormat(img as Image, name as string) as Image {
     def opts as FormatOptions init fullOptions(0);
     $opts.mode = FormatMode.Quick;
     return reformatWith($img, $opts, $name, diskId($img));
@@ -388,7 +388,11 @@ export func quickFormat(img as Image, name as string) {
  *   $opts.fill = 0xff;
  *   $img = reformatWith($img, $opts, "wiped", "02");
  */
-export func reformatWith(img as Image, options as FormatOptions, name as string, id as string) {
+export func reformatWith(
+    img as Image,
+    options as FormatOptions,
+    name as string,
+    id as string) as Image {
     def opts as FormatOptions init resolveFormatOptions(imageOptions($img, $options));
     match ($opts.mode) {
         when Quick { return writeSystemBlocks($img, $opts, $name, $id); }

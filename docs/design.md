@@ -110,6 +110,7 @@ loop or write out of bounds.
 
 ## Dependencies on the interpreter
 
-Floor `>=0.27.0` for `jennifer` and `jennifer-tiny`, no capability, for the
-UTF-8 codec of `encoding.decode`. It needs nothing beyond `bytes`, `fs` and
+Floor `>=0.29.0` for `jennifer` and `jennifer-tiny`, no capability: the
+sources follow the 0.29.0 formatter (a unary `~` hugs its operand), and the
+UTF-8 codec of `encoding.decode` needs 0.27.0. It needs nothing beyond `bytes`, `fs` and
 the standard libraries.

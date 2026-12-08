@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.27.0
+# pragma-jennifer-version: >=0.29.0
 
 # d64 - disk geometry: how tracks, sectors and byte offsets relate.
 # Spliced into d64.j via include - not a standalone module.
@@ -51,7 +51,7 @@ export def const DIRECTORY_INTERLEAVE as int init 3;
  *   sectorsPerTrack(18);   # 19
  *   sectorsPerTrack(35);   # 17
  */
-export func sectorsPerTrack(track as int) {
+export func sectorsPerTrack(track as int) as int {
     if ($track < 1 or $track > TRACKS_MAX) {
         fail("track " + convert.toString($track) + " is outside 1-42");
     }
@@ -81,7 +81,7 @@ export func sectorsPerTrack(track as int) {
  *   totalSectors(40);   # 768
  *   totalSectors(42);   # 802
  */
-export func totalSectors(tracks as int) {
+export func totalSectors(tracks as int) as int {
     if ($tracks < 0 or $tracks > TRACKS_MAX) {
         fail("a disk of " + convert.toString($tracks) + " tracks is outside 0-42");
     }
@@ -115,7 +115,7 @@ export func totalSectors(tracks as int) {
  *   sectorOffset(1, 0);     # 0
  *   sectorOffset(18, 0);    # 91392 - the BAM
  */
-export func sectorOffset(track as int, sector as int) {
+export func sectorOffset(track as int, sector as int) as int {
     def limit as int init sectorsPerTrack($track);
     if ($sector < 0 or $sector >= $limit) {
         fail("sector " + convert.toString($sector) + " is outside 0-" +
@@ -138,7 +138,7 @@ export func sectorOffset(track as int, sector as int) {
  *   imageSize(35, false);   # 174848
  *   imageSize(35, true);    # 175531
  */
-export func imageSize(tracks as int, errorInfo as bool) {
+export func imageSize(tracks as int, errorInfo as bool) as int {
     def blocks as int init totalSectors($tracks);
     if ($errorInfo) {
         return $blocks * (SECTOR_SIZE + 1);
@@ -159,7 +159,7 @@ export func imageSize(tracks as int, errorInfo as bool) {
  *   tracksForSize(196608);   # 40
  *   tracksForSize(1234);     # 0
  */
-export func tracksForSize(size as int) {
+export func tracksForSize(size as int) as int {
     def candidates as list of int init [TRACKS_STANDARD, TRACKS_EXTENDED, TRACKS_MAX];
     for (def t in $candidates) {
         if ($size == imageSize($t, false) or $size == imageSize($t, true)) {
@@ -179,7 +179,7 @@ export func tracksForSize(size as int) {
  *   sizeHasErrorInfo(174848);   # false
  *   sizeHasErrorInfo(175531);   # true
  */
-export func sizeHasErrorInfo(size as int) {
+export func sizeHasErrorInfo(size as int) as bool {
     def tracks as int init tracksForSize($size);
     if ($tracks == 0) {
         fail(convert.toString($size) + " bytes is not a D64 image size");

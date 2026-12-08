@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.27.0
+# pragma-jennifer-version: >=0.29.0
 
 # d64 - the directory: the chain of 32-byte slots on track 18.
 # Spliced into d64.j via include - not a standalone module.
@@ -63,7 +63,7 @@ export def const MAX_DIRECTORY_ENTRIES as int init 144;
  * @example
  *   fileTypeName(FileType.Prg);   # "prg"
  */
-export func fileTypeName(kind as FileType) {
+export func fileTypeName(kind as FileType) as string {
     match ($kind) {
         when Del { return "del"; }
         when Seq { return "seq"; }
@@ -83,7 +83,7 @@ export func fileTypeName(kind as FileType) {
  * @example
  *   fileTypeFromName("PRG");   # FileType.Prg
  */
-export func fileTypeFromName(name as string) {
+export func fileTypeFromName(name as string) as FileType {
     match (strings.lower(strings.trim($name))) {
         when "del" { return FileType.Del; }
         when "seq" { return FileType.Seq; }
@@ -103,7 +103,7 @@ export func fileTypeFromName(name as string) {
  * @example
  *   fileTypeFromByte(0x82);   # FileType.Prg
  */
-export func fileTypeFromByte(raw as int) {
+export func fileTypeFromByte(raw as int) as FileType {
     match ($raw & 0x0f) {
         when 1 { return FileType.Seq; }
         when 2 { return FileType.Prg; }
@@ -127,7 +127,7 @@ export func fileTypeFromByte(raw as int) {
  * @example
  *   fileTypeByte(FileType.Prg, true, false);   # $82
  */
-export func fileTypeByte(kind as FileType, closed as bool, locked as bool) {
+export func fileTypeByte(kind as FileType, closed as bool, locked as bool) as int {
     def raw as int init 0;
     match ($kind) {
         when Del { $raw = 0; }
@@ -158,7 +158,7 @@ export func fileTypeByte(kind as FileType, closed as bool, locked as bool) {
  * @example
  *   len(directorySectors(formatDisk("d", "01")));   # 1
  */
-export func directorySectors(img as Image) {
+export func directorySectors(img as Image) as list of Link {
     def chain as list of Link;
     def track as int init DIRECTORY_TRACK;
     def sector as int init FIRST_DIRECTORY_SECTOR;
@@ -192,7 +192,7 @@ export func directorySectors(img as Image) {
  * @example
  *   for (def e in listFiles($img)) { io.printf("%s\n", $e.name); }
  */
-export func listFiles(img as Image) {
+export func listFiles(img as Image) as list of Entry {
     def files as list of Entry;
     def slot as int init 0;
     for (def link in directorySectors($img)) {
@@ -217,7 +217,7 @@ export func listFiles(img as Image) {
  *   findFiles($img, "*");      # every file
  *   findFiles($img, "he*");    # every file whose name starts "he"
  */
-export func findFiles(img as Image, pattern as string) {
+export func findFiles(img as Image, pattern as string) as list of Entry {
     def hits as list of Entry;
     for (def e in listFiles($img)) {
         if (matchName($pattern, $e.name)) {
@@ -239,7 +239,7 @@ export func findFiles(img as Image, pattern as string) {
  * @example
  *   hasFile($img, "hello");   # false on a fresh disk
  */
-export func hasFile(img as Image, name as string) {
+export func hasFile(img as Image, name as string) as bool {
     return findSlot($img, $name) >= 0;
 }
 
@@ -253,7 +253,7 @@ export func hasFile(img as Image, name as string) {
  * @example
  *   findFile($img, "hello").blocks;   # how many blocks it takes
  */
-export func findFile(img as Image, name as string) {
+export func findFile(img as Image, name as string) as Entry {
     def slot as int init findSlot($img, $name);
     if ($slot < 0) {
         fail("no file named \"" + $name + "\" on this disk");
@@ -310,7 +310,7 @@ func findSlot(img as Image, name as string) {
  * @example
  *   io.printf("%s", directoryText($img));
  */
-export func directoryText(img as Image) {
+export func directoryText(img as Image) as string {
     return directoryTextIn($img, Charset.Shifted);
 }
 
@@ -327,7 +327,7 @@ export func directoryText(img as Image) {
  * @example
  *   io.printf("%s", directoryTextIn($img, Charset.Unshifted));
  */
-export func directoryTextIn(img as Image, charset as Charset) {
+export func directoryTextIn(img as Image, charset as Charset) as string {
     def lines as list of string;
     $lines[] = io.sprintf(
         "0 \"%s\" %s %s",
@@ -366,7 +366,7 @@ export func directoryTextIn(img as Image, charset as Charset) {
  * @example
  *   decodeNameIn(nameBytes($img, $entry), Charset.Unshifted);
  */
-export func nameBytes(img as Image, entry as Entry) {
+export func nameBytes(img as Image, entry as Entry) as bytes {
     def link as Link init entryBlockLink($img, $entry.slot);
     def block as bytes init readSector($img, $link.track, $link.sector);
     def at as int init ($entry.slot % ENTRIES_PER_SECTOR) * ENTRY_SIZE + 5;
@@ -410,7 +410,7 @@ func entryLine(entry as Entry, name as string) {
  * @example
  *   $img = renameFile($img, "hello", "hello v2");
  */
-export func renameFile(img as Image, oldName as string, newName as string) {
+export func renameFile(img as Image, oldName as string, newName as string) as Image {
     def entry as Entry init findFile($img, $oldName);
     if ((strings.lower($oldName) != strings.lower($newName)) and hasFile($img, $newName)) {
         fail("a file named \"" + $newName + "\" is already on this disk");
@@ -429,7 +429,7 @@ export func renameFile(img as Image, oldName as string, newName as string) {
  * @example
  *   $img = lockFile($img, "hello");
  */
-export func lockFile(img as Image, name as string) {
+export func lockFile(img as Image, name as string) as Image {
     def entry as Entry init findFile($img, $name);
     $entry.locked = true;
     return writeEntry($img, $entry);
@@ -445,7 +445,7 @@ export func lockFile(img as Image, name as string) {
  * @example
  *   $img = unlockFile($img, "hello");
  */
-export func unlockFile(img as Image, name as string) {
+export func unlockFile(img as Image, name as string) as Image {
     def entry as Entry init findFile($img, $name);
     $entry.locked = false;
     return writeEntry($img, $entry);

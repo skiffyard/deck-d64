@@ -16,7 +16,7 @@ Manual: **<https://skiffyard.github.io/deck-d64/>**
 
 ## Install
 
-Requires Jennifer 0.27.0 or newer.
+Requires Jennifer 0.29.0 or newer.
 
 ```sh
 jvc add @skiffyard/d64

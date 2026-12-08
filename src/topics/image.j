@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.27.0
+# pragma-jennifer-version: >=0.29.0
 
 # d64 - the image itself: bytes in, bytes out, one block at a time.
 # Spliced into d64.j via include - not a standalone module.
@@ -50,7 +50,7 @@ export def const ERROR_OK as int init 0x01;
  * @example
  *   def img as Image init fromBytes(fs.readBytes("game.d64"));
  */
-export func fromBytes(raw as bytes) {
+export func fromBytes(raw as bytes) as Image {
     def tracks as int init tracksForSize(len($raw));
     if ($tracks == 0) {
         fail(convert.toString(len($raw)) + " bytes is not a D64 image size");
@@ -73,7 +73,7 @@ export func fromBytes(raw as bytes) {
  * @example
  *   fs.writeBytes("out.d64", toBytes($img));
  */
-export func toBytes(img as Image) {
+export func toBytes(img as Image) as bytes {
     return $img.data;
 }
 
@@ -86,7 +86,7 @@ export func toBytes(img as Image) {
  * @example
  *   def img as Image init open("game.d64");
  */
-export func open(path as string) {
+export func open(path as string) as Image {
     if (not fs.exists($path)) {
         fail("no such image: " + $path);
     }
@@ -102,7 +102,7 @@ export func open(path as string) {
  * @example
  *   save($img, "out.d64");
  */
-export func save(img as Image, path as string) {
+export func save(img as Image, path as string) as null {
     fs.writeBytes($path, $img.data);
     return;
 }
@@ -119,7 +119,7 @@ export func save(img as Image, path as string) {
  * @example
  *   $img = withFormat($img, DiskFormat.DolphinDos);
  */
-export func withFormat(img as Image, format as DiskFormat) {
+export func withFormat(img as Image, format as DiskFormat) as Image {
     def out as Image init $img;
     $out.format = $format;
     return $out;
@@ -133,7 +133,7 @@ export func withFormat(img as Image, format as DiskFormat) {
  * @example
  *   blockCount(formatDisk("d", "01"));   # 683
  */
-export func blockCount(img as Image) {
+export func blockCount(img as Image) as int {
     return totalSectors($img.tracks);
 }
 
@@ -149,7 +149,7 @@ export func blockCount(img as Image) {
  *   def bam as bytes init readSector($img, 18, 0);
  *   $bam[2];   # $41, the DOS version byte
  */
-export func readSector(img as Image, track as int, sector as int) {
+export func readSector(img as Image, track as int, sector as int) as bytes {
     def at as int init checkedOffset($img, $track, $sector);
     return $img.data[$at..$at + SECTOR_SIZE];
 }
@@ -166,7 +166,7 @@ export func readSector(img as Image, track as int, sector as int) {
  * @example
  *   $img = writeSector($img, 1, 0, $block);
  */
-export func writeSector(img as Image, track as int, sector as int, block as bytes) {
+export func writeSector(img as Image, track as int, sector as int, block as bytes) as Image {
     if (len($block) != SECTOR_SIZE) {
         fail("a block is 256 bytes, not " + convert.toString(len($block)));
     }
@@ -195,7 +195,7 @@ export func writeSector(img as Image, track as int, sector as int, block as byte
  * @example
  *   sectorError($img, 18, 0);   # 1
  */
-export func sectorError(img as Image, track as int, sector as int) {
+export func sectorError(img as Image, track as int, sector as int) as int {
     checkedOffset($img, $track, $sector);
     if (not $img.errorInfo) {
         return ERROR_OK;
@@ -215,7 +215,7 @@ export func sectorError(img as Image, track as int, sector as int) {
  * @example
  *   $img = setSectorError($img, 18, 0, 0x0b);
  */
-export func setSectorError(img as Image, track as int, sector as int, code as int) {
+export func setSectorError(img as Image, track as int, sector as int, code as int) as Image {
     checkedOffset($img, $track, $sector);
     if (not $img.errorInfo) {
         fail("this image has no error table - format it with errorInfo set");
@@ -241,7 +241,7 @@ export func setSectorError(img as Image, track as int, sector as int, code as in
  * @example
  *   $img = clearErrorTable($img);
  */
-export func clearErrorTable(img as Image) {
+export func clearErrorTable(img as Image) as Image {
     if (not $img.errorInfo) {
         return $img;
     }
@@ -295,7 +295,7 @@ func errorByteOffset(img as Image, track as int, sector as int) {
  *   blockNumber(1, 0);    # 0
  *   blockNumber(18, 0);   # 357 - the BAM
  */
-export func blockNumber(track as int, sector as int) {
+export func blockNumber(track as int, sector as int) as int {
     return sectorOffset($track, $sector) // SECTOR_SIZE;
 }
 
@@ -308,7 +308,7 @@ export func blockNumber(track as int, sector as int) {
  * @example
  *   blockLink(357);   # Link{track: 18, sector: 0}
  */
-export func blockLink(number as int) {
+export func blockLink(number as int) as Link {
     if ($number < 0 or $number >= totalSectors(TRACKS_MAX)) {
         fail("block " + convert.toString($number) + " is outside 0-" +
             convert.toString(totalSectors(TRACKS_MAX) - 1));
@@ -337,7 +337,7 @@ export func blockLink(number as int) {
  * @example
  *   readBlocks($img, Link{track: 18, sector: 0}, 2);   # the BAM and 18/1
  */
-export func readBlocks(img as Image, first as Link, count as int) {
+export func readBlocks(img as Image, first as Link, count as int) as bytes {
     def start as int init checkedRun($img, $first, $count);
     def at as int init $start * SECTOR_SIZE;
     return $img.data[$at..$at + $count * SECTOR_SIZE];
@@ -357,7 +357,7 @@ export func readBlocks(img as Image, first as Link, count as int) {
  * @example
  *   $img = writeBlocks($img, Link{track: 1, sector: 0}, $twoBlocks);
  */
-export func writeBlocks(img as Image, first as Link, data as bytes) {
+export func writeBlocks(img as Image, first as Link, data as bytes) as Image {
     if (len($data) == 0 or len($data) % SECTOR_SIZE != 0) {
         fail("a block run is a whole multiple of 256 bytes, not " + convert.toString(len($data)));
     }
@@ -407,7 +407,12 @@ func checkedRun(img as Image, first as Link, count as int) {
  * @example
  *   $img = patchSector($img, 18, 0, 0x02, $dosVersionByte);
  */
-export func patchSector(img as Image, track as int, sector as int, offset as int, data as bytes) {
+export func patchSector(
+    img as Image,
+    track as int,
+    sector as int,
+    offset as int,
+    data as bytes) as Image {
     if (len($data) == 0) {
         fail("a patch needs at least one byte");
     }
@@ -440,7 +445,7 @@ export func patchSector(img as Image, track as int, sector as int, offset as int
  * @example
  *   readAt($img, sectorOffset(18, 0), 4);   # the BAM's first four bytes
  */
-export func readAt(img as Image, offset as int, length as int) {
+export func readAt(img as Image, offset as int, length as int) as bytes {
     checkedRange($img, $offset, $length);
     return $img.data[$offset..$offset + $length];
 }
@@ -459,7 +464,7 @@ export func readAt(img as Image, offset as int, length as int) {
  * @example
  *   $img = writeAt($img, sectorOffset(17, 0) + 2, $payload);
  */
-export func writeAt(img as Image, offset as int, data as bytes) {
+export func writeAt(img as Image, offset as int, data as bytes) as Image {
     checkedRange($img, $offset, len($data));
     def raw as bytes init $img.data;
     for (def i as int init 0; $i < len($data); $i = $i + 1) {
@@ -486,7 +491,7 @@ export func writeAt(img as Image, offset as int, data as bytes) {
  * @example
  *   findBytes($img, toPetscii("hello"));   # where that name is written
  */
-export func findBytes(img as Image, pattern as bytes) {
+export func findBytes(img as Image, pattern as bytes) as list of int {
     def limit as int init blockCount($img) * SECTOR_SIZE;
     def span as int init len($pattern);
     if ($span == 0) {

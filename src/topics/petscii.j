@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.27.0
+# pragma-jennifer-version: >=0.29.0
 
 # d64 - PETSCII: the character set CBM DOS stores names and text in.
 # Spliced into d64.j via include - not a standalone module.
@@ -132,7 +132,7 @@ def const SHIFTED_FOLDED as list of string init foldTable();
  *   toPetscii("hello");   # $48 $45 $4c $4c $4f
  *   toPetscii("Hi");      # $c8 $49
  */
-export func toPetscii(text as string) {
+export func toPetscii(text as string) as bytes {
     return toPetsciiIn($text, Charset.Shifted);
 }
 
@@ -159,7 +159,7 @@ export func toPetscii(text as string) {
  *   toPetsciiIn("HELLO", Charset.Unshifted);   # $48 $45 $4c $4c $4f
  *   toPetsciiIn("╭──╮", Charset.Unshifted);    # $d5 $c0 $c0 $c9
  */
-export func toPetsciiIn(text as string, charset as Charset) {
+export func toPetsciiIn(text as string, charset as Charset) as bytes {
     def out as bytes;
     for (def ch in strings.chars($text)) {
         $out[] = petsciiFromCodepoint(convert.toCodepoint($ch), $charset);
@@ -178,7 +178,7 @@ export func toPetsciiIn(text as string, charset as Charset) {
  * @example
  *   fromPetscii(toPetscii("hello"));   # "hello"
  */
-export func fromPetscii(data as bytes) {
+export func fromPetscii(data as bytes) as string {
     return fromPetsciiIn($data, Charset.Shifted);
 }
 
@@ -203,7 +203,7 @@ export func fromPetscii(data as bytes) {
  * @example
  *   fromPetsciiIn($raw, Charset.Unshifted);   # "╭──╮" where Shifted says "UPPN"
  */
-export func fromPetsciiIn(data as bytes, charset as Charset) {
+export func fromPetsciiIn(data as bytes, charset as Charset) as string {
     # Build UTF-8 and decode once: `$out = $out + ch` would rebuild the whole
     # string per byte, and a string per character costs a call and an
     # allocation each. The graphics range reaches Unicode's Symbols for Legacy
@@ -241,7 +241,7 @@ export func fromPetsciiIn(data as bytes, charset as Charset) {
  * @example
  *   encodeName("hello");   # $48 $45 $4c $4c $4f then 11 x $a0
  */
-export func encodeName(name as string) {
+export func encodeName(name as string) as bytes {
     return encodeNameIn($name, Charset.Shifted);
 }
 
@@ -257,7 +257,7 @@ export func encodeName(name as string) {
  * @example
  *   encodeNameIn("╭──────────────╮", Charset.Unshifted);
  */
-export func encodeNameIn(name as string, charset as Charset) {
+export func encodeNameIn(name as string, charset as Charset) as bytes {
     def encoded as bytes init toPetsciiIn($name, $charset);
     if (len($encoded) == 0) {
         fail("a filename cannot be empty");
@@ -287,7 +287,7 @@ export func encodeNameIn(name as string, charset as Charset) {
  * @example
  *   decodeName(encodeName("hello"));   # "hello"
  */
-export func decodeName(raw as bytes) {
+export func decodeName(raw as bytes) as string {
     return decodeNameIn($raw, Charset.Shifted);
 }
 
@@ -303,7 +303,7 @@ export func decodeName(raw as bytes) {
  * @example
  *   decodeNameIn(nameBytes($img, $entry), Charset.Unshifted);
  */
-export func decodeNameIn(raw as bytes, charset as Charset) {
+export func decodeNameIn(raw as bytes, charset as Charset) as string {
     def end as int init nameEnd($raw);
     def out as list of string;
     if ($charset == Charset.Shifted) {
@@ -546,7 +546,7 @@ func codepointFromPetscii(b as int, charset as Charset) {
  *   matchName("h?llo", "hello");   # true
  *   matchName("hello", "hell");    # false
  */
-export func matchName(pattern as string, name as string) {
+export func matchName(pattern as string, name as string) as bool {
     def p as list of string init strings.chars(strings.lower($pattern));
     def n as list of string init strings.chars(strings.lower($name));
     for (def i as int init 0; $i < len($p); $i = $i + 1) {
