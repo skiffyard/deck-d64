@@ -400,7 +400,8 @@ func entryLine(entry as Entry, name as string) {
 }
 
 /**
- * Rename a file.
+ * Rename a file. Only the name changes; the rest of the directory slot
+ * stays as it is.
  *
  * @param img {Image} the disk to change
  * @param oldName {string} the file to rename
@@ -415,8 +416,7 @@ export func renameFile(img as Image, oldName as string, newName as string) as Im
     if ((strings.lower($oldName) != strings.lower($newName)) and hasFile($img, $newName)) {
         fail("a file named \"" + $newName + "\" is already on this disk");
     }
-    $entry.name = $newName;
-    return writeEntry($img, $entry);
+    return patchSlot($img, $entry.slot, 5, encodeName($newName));
 }
 
 /**
@@ -431,8 +431,7 @@ export func renameFile(img as Image, oldName as string, newName as string) as Im
  */
 export func lockFile(img as Image, name as string) as Image {
     def entry as Entry init findFile($img, $name);
-    $entry.locked = true;
-    return writeEntry($img, $entry);
+    return patchSlot($img, $entry.slot, 2, binary.make(1, slotBytes($img, $entry.slot)[2] | 0x40));
 }
 
 /**
@@ -447,8 +446,7 @@ export func lockFile(img as Image, name as string) as Image {
  */
 export func unlockFile(img as Image, name as string) as Image {
     def entry as Entry init findFile($img, $name);
-    $entry.locked = false;
-    return writeEntry($img, $entry);
+    return patchSlot($img, $entry.slot, 2, binary.make(1, slotBytes($img, $entry.slot)[2] & 0xbf));
 }
 
 /**
@@ -476,7 +474,41 @@ func decodeEntry(block as bytes, index as int, slot as int) {
 }
 
 /**
- * Write an entry back into the slot its `slot` field names.
+ * The 32 bytes of one directory slot.
+ *
+ * @param img {Image} the disk to read
+ * @param slot {int} the slot index
+ * @return {bytes} the slot, the block's own link included when it is the first
+ * @throws {Error} when the slot is past the end of the directory chain
+ */
+func slotBytes(img as Image, slot as int) {
+    def link as Link init entryBlockLink($img, $slot);
+    def at as int init ($slot % ENTRIES_PER_SECTOR) * ENTRY_SIZE;
+    return readSector($img, $link.track, $link.sector)[$at..$at + ENTRY_SIZE];
+}
+
+/**
+ * Overwrite part of one directory slot, leaving the rest alone.
+ *
+ * A change to an existing file goes through here: a slot also holds a REL
+ * file's side-sector pointer and the bytes GEOS uses, which `Entry` does not
+ * carry, and a name can hold bytes that do not survive decoding.
+ *
+ * @param img {Image} the disk to change
+ * @param slot {int} the slot index
+ * @param offset {int} where in the slot to start
+ * @param data {bytes} the bytes to write
+ * @return {Image} the image with the slot patched
+ * @throws {Error} when the slot is past the end of the directory chain
+ */
+func patchSlot(img as Image, slot as int, offset as int, data as bytes) {
+    def link as Link init entryBlockLink($img, $slot);
+    def at as int init ($slot % ENTRIES_PER_SECTOR) * ENTRY_SIZE + $offset;
+    return patchSector($img, $link.track, $link.sector, $at, $data);
+}
+
+/**
+ * Write a new entry into the slot its `slot` field names.
  *
  * The block's own first two bytes - the chain link - are left alone, because
  * they belong to the block and not to the entry sitting at offset 0.

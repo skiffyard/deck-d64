@@ -1,6 +1,3 @@
-<!-- SPDX-License-Identifier: LGPL-3.0-only -->
-<!-- SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev> -->
-
 # D64 cheatsheet
 
 Every export. Names are written bare; after
@@ -237,7 +234,7 @@ Which of the C64™'s two character sets a PETSCII byte is read in. Zero value `
 | `writeProgram(img, name, address, data)` | `Image` | load address first, low byte first |
 | `updateFile(img, name, kind, data)` | `Image` | replace, or write if absent; throws on a locked file |
 | `patchFile(img, name, offset, data)` | `Image` | overwrite bytes in place; chain, entry and BAM untouched. Cannot change the length |
-| `deleteFile(img, name)` | `Image` | scratch; throws on a locked file. A DEL entry loses its slot and frees no blocks |
+| `deleteFile(img, name)` | `Image` | scratch; throws on a locked file, or a chain through the BAM or directory. A DEL entry loses its slot and frees no blocks |
 
 ## PETSCII
 

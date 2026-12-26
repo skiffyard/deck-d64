@@ -390,3 +390,15 @@ func testFreeSectorInTrustsTheMapNotTheCount() {
     $bam[7] = 0x10;
     testing.assertEqual(freeSectorIn($bam, DiskFormat.Cbm, 1, 0, 1), 20);
 }
+
+func testACountThatDisagreesWithTheBitmapDoesNotStopTheAllocator() {
+    # track 17 claims 0 free blocks while its bitmap shows 21
+    def img as Image init formatDisk("d", "01");
+    $img = patchSector($img, DIRECTORY_TRACK, BAM_SECTOR, 0x44, binary.make(1, 0));
+    testing.assertEqual(trackBlocksFree(allocateSector($img, 17, 0), 17), 20);
+    $img = writeFile($img, "x", FileType.Seq, binary.make(10));
+    testing.assertEqual(trackBlocksFree($img, 17), 20);
+    # and the other way round
+    $img = patchSector($img, DIRECTORY_TRACK, BAM_SECTOR, 0x44, binary.make(1, 255));
+    testing.assertEqual(trackBlocksFree(deleteFile($img, "x"), 17), 21);
+}

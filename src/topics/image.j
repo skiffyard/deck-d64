@@ -90,6 +90,11 @@ export func open(path as string) as Image {
     if (not fs.exists($path)) {
         fail("no such image: " + $path);
     }
+    # the size is checked before reading, so a huge file is not loaded
+    def size as int init fs.stat($path).size;
+    if (tracksForSize($size) == 0) {
+        fail(convert.toString($size) + " bytes is not a D64 image size");
+    }
     return fromBytes(fs.readBytes($path));
 }
 

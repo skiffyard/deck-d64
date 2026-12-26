@@ -1,6 +1,3 @@
-<!-- SPDX-License-Identifier: LGPL-3.0-only -->
-<!-- SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev> -->
-
 # Reading and writing files
 
 A file is a chain of blocks; bytes `$00`-`$01` link to the next. In the last
@@ -119,8 +116,9 @@ the new copy does not fit, leaving the caller's image as it was.
 $img = d64.deleteFile($img, "blob");
 ```
 
-Frees the blocks and zeroes the slot's type byte; name and block pointer
-stay. Throws on a locked file.
+Frees the blocks, a REL file's side sectors included, and zeroes the slot's type byte; name and block pointer
+stay. Throws on a locked file, and on a chain that runs through the BAM or
+the directory.
 
 ## Image files
 

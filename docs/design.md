@@ -1,6 +1,3 @@
-<!-- SPDX-License-Identifier: LGPL-3.0-only -->
-<!-- SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev> -->
-
 # Design
 
 ## Scope
@@ -45,7 +42,8 @@ Out of scope:
   still finds every free block.
 - **The bitmap is the truth.** The free-sector search trusts the BAM bits
   and ignores the per-track free count, since a damaged disk can disagree
-  with itself.
+  with itself. Taking or freeing a block rewrites the track's count from the
+  bitmap.
 - **DEL entries own no blocks.** `readFile` refuses them and `deleteFile`
   clears the slot without freeing anything: scene disks use DEL slots as
   decoration with garbage block pointers, often pointing at the BAM.
@@ -86,8 +84,9 @@ loop or write out of bounds.
 - Every track / sector pair is range-checked against the image's geometry;
   tracks without a BAM entry are refused by the allocator.
 - The directory holds at most `MAX_DIRECTORY_ENTRIES` (144) entries.
-- `open` reads the whole file before checking its size; size is checked
-  against the six legal lengths before anything is parsed.
+- `open` checks the file size against the six legal lengths before reading;
+  `fromBytes` checks the buffer before anything is parsed.
+- A chain that runs through the BAM or the directory is never freed.
 
 ## Testing and validation
 
@@ -105,8 +104,6 @@ loop or write out of bounds.
 - REL files cannot be written.
 - Format detection for 40-track images is a heuristic; `withFormat` is the
   escape hatch.
-- `open` has no size cap before reading; a huge file is read into memory
-  before it is refused.
 
 ## Dependencies on the interpreter
 

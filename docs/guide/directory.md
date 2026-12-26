@@ -1,6 +1,3 @@
-<!-- SPDX-License-Identifier: LGPL-3.0-only -->
-<!-- SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev> -->
-
 # The directory
 
 A chain of blocks on track 18 starting at 18/1, each linked to the next by its
@@ -96,7 +93,8 @@ $img = d64.lockFile($img, "hello");
 $img = d64.unlockFile($img, "hello");
 ```
 
-`renameFile` rewrites the name only. It throws if the new name is taken
+`renameFile` rewrites the name only, and the lock calls only the lock bit;
+the rest of the slot, such as the side-sector pointer of a REL file, stays. It throws if the new name is taken
 (the same name in another case is allowed) or over 16 PETSCII bytes.
 `deleteFile` throws on a locked file.
 

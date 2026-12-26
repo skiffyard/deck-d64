@@ -657,3 +657,12 @@ func deleteAFileWithAFreedBlock() {
     $img = freeSector($img, $entry.track, $entry.sector);
     deleteFile($img, "victim");
 }
+
+func testScratchingAChainThroughTheDirectoryIsRefused() {
+    def img as Image init writeFile(formatDisk("d", "01"), "bad", FileType.Prg, binary.make(1));
+    # point the entry at the BAM, whose link leads on to the directory
+    def head as bytes init binary.make(2, 0);
+    $head[0] = DIRECTORY_TRACK;
+    $img = patchSector($img, DIRECTORY_TRACK, FIRST_DIRECTORY_SECTOR, 3, $head);
+    testing.assertThrowsArgs("deleteFile", [$img, "bad"], ERROR_KIND);
+}

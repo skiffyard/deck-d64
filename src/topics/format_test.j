@@ -515,3 +515,13 @@ func testAFreeTrackEntryIsTheSectorMask() {
     testing.assertEqual($bam[3], 0);
     testing.assertEqual($bam[16], 0);
 }
+
+func testQuickFormatKeepsABlankIdAndDosType() {
+    def img as Image init formatDisk("d", "01");
+    def blank as bytes init binary.make(5, PAD_BYTE);
+    $blank[0] = 0x9d;
+    $img = patchSector($img, DIRECTORY_TRACK, BAM_SECTOR, 0xa2, $blank);
+    $img = quickFormat($img, "again");
+    testing.assertEqual(readSector($img, DIRECTORY_TRACK, BAM_SECTOR)[0xa2..0xa7], $blank);
+    testing.assertEqual(diskName($img), "again");
+}

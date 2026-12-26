@@ -275,14 +275,15 @@ export func updateFile(img as Image, name as string, kind as FileType, data as b
 /**
  * Scratch a file.
  *
- * Its blocks go back to the BAM and the slot's type byte is zeroed, as
- * `SCRATCH` does. The name and the block pointer stay in the slot until it is
- * reused. A DEL entry's slot is cleared without freeing any block.
+ * Its blocks go back to the BAM, a REL file's side sectors included, and the
+ * slot's type byte is zeroed, as `SCRATCH` does. The name and the block
+ * pointer stay in the slot until it is reused. A DEL entry's slot is cleared without freeing any block.
  *
  * @param img {Image} the disk to change
  * @param name {string} the file to scratch
  * @return {Image} the image without the file
- * @throws {Error} when the file is missing or locked
+ * @throws {Error} when the file is missing or locked, or its chain is broken or
+ *                 runs through the BAM or the directory
  * @example
  *   $img = deleteFile($img, "hello");
  */
@@ -301,10 +302,41 @@ export func deleteFile(img as Image, name as string) as Image {
     # Free the whole chain in one detached copy of the BAM sector and write it
     # back once: freeSector per block copies the image per block.
     def bam as bytes init readSector($img, DIRECTORY_TRACK, BAM_SECTOR);
-    for (def link in chainOf($img, $entry.track, $entry.sector)) {
+    def owned as list of Link init chainOf($img, $entry.track, $entry.sector);
+    if ($entry.kind == FileType.Rel) {
+        def raw as bytes init slotBytes($img, $entry.slot);
+        for (def link in chainOf($img, $raw[0x15], $raw[0x16])) {
+            $owned[] = $link;
+        }
+    }
+    checkNotSystem($img, $name, $owned);
+    for (def link in $owned) {
         $bam = releaseIn($bam, $img.format, $link.track, $link.sector);
     }
     return scratchEntry(writeSector($img, DIRECTORY_TRACK, BAM_SECTOR, $bam), $entry.slot);
+}
+
+/**
+ * Refuse to free the BAM or a directory block.
+ *
+ * A crafted entry can point its chain at them; freeing them would let the
+ * next directory block overwrite the BAM.
+ *
+ * @param img {Image} the disk to read
+ * @param name {string} the file, for the message
+ * @param links {list of Link} the blocks about to be freed
+ * @throws {Error} when one of them is the BAM or in the directory chain
+ */
+func checkNotSystem(img as Image, name as string, links as list of Link) {
+    def system as list of Link init directorySectors($img);
+    $system[] = Link{track: DIRECTORY_TRACK, sector: BAM_SECTOR};
+    for (def link in $links) {
+        if ($link.track == DIRECTORY_TRACK and lists.contains($system, $link)) {
+            fail("the chain of \"" + $name + "\" runs through " + convert.toString($link.track) +
+                "/" + convert.toString($link.sector) + ", which holds the BAM or the directory");
+        }
+    }
+    return;
 }
 
 /**

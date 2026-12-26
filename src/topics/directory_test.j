@@ -333,3 +333,47 @@ func borderDisk() {
         Charset.Shifted);
     return writeText($img, $name, FileType.Seq, "x");
 }
+
+# A closed REL file with one data block (17/0) and one side sector (17/1).
+func diskWithRel() {
+    def img as Image init formatDisk("d", "01");
+    def block as bytes init binary.make(SECTOR_SIZE, 0);
+    $block[1] = 0xff;
+    $img = writeSector($img, 17, 0, $block);
+    $img = writeSector($img, 17, 1, $block);
+    $img = allocateSector($img, 17, 0);
+    $img = allocateSector($img, 17, 1);
+    def slot as bytes init binary.join([
+        binary.make(1, 0x84),
+        binary.make(1, 17),
+        binary.make(1, 0),
+        encodeName("data"),
+        binary.make(1, 17),
+        binary.make(1, 1),
+        binary.make(1, 30)
+    ]);
+    return patchSector($img, DIRECTORY_TRACK, FIRST_DIRECTORY_SECTOR, 2, $slot);
+}
+
+func testRenameAndLockKeepTheRestOfTheSlot() {
+    def img as Image init diskWithRel();
+    def before as bytes init slotBytes($img, 0);
+    def after as bytes init slotBytes(unlockFile(lockFile($img, "data"), "data"), 0);
+    testing.assertEqual($after, $before);
+    testing.assertEqual(slotBytes(renameFile($img, "data", "log"), 0)[0x15..], $before[0x15..]);
+}
+
+func testLockKeepsANameThatDoesNotSurviveDecoding() {
+    def img as Image init writeFile(formatDisk("d", "01"), "ab", FileType.Seq, binary.make(1));
+    # a cursor control code, and a pad byte inside the name
+    def odd as bytes init binary.make(3, 0x9d);
+    $odd[1] = PAD_BYTE;
+    $img = patchSector($img, DIRECTORY_TRACK, FIRST_DIRECTORY_SECTOR, 5, $odd);
+    def name as string init listFiles($img)[0].name;
+    testing.assertEqual(slotBytes(lockFile($img, $name), 0)[5..8], $odd);
+}
+
+func testScratchingARelFileFreesItsSideSectors() {
+    testing.assertEqual(blocksFree(diskWithRel()), 662);
+    testing.assertEqual(blocksFree(deleteFile(diskWithRel(), "data")), 664);
+}

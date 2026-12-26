@@ -143,15 +143,14 @@ export func allocateSector(img as Image, track as int, sector as int) as Image {
         bamEntryOffset($img.format, $track);
     def byteAt as int init $base + 1 + ($sector // 8);
     $img.data[$byteAt] = clearBit($img.data[$byteAt], $sector % 8);
-    $img.data[$base] = $img.data[$base] - 1;
+    $img.data[$base] = freeInMap($img.data[$base + 1..$base + 4], $track);
     return $img;
 }
 
 /**
  * Mark a block free.
  *
- * Freeing a block that is already free throws: it means the count byte and
- * the bitmap have drifted apart.
+ * Freeing a block that is already free throws.
  *
  * @param img {Image} the disk to change
  * @param track {int}  track number
@@ -175,7 +174,7 @@ export func freeSector(img as Image, track as int, sector as int) as Image {
     def byteAt as int init $base + 1 + ($sector // 8);
     # Flipped in place, as in `allocateSector`.
     $img.data[$byteAt] = setBit($img.data[$byteAt], $sector % 8);
-    $img.data[$base] = $img.data[$base] + 1;
+    $img.data[$base] = freeInMap($img.data[$base + 1..$base + 4], $track);
     return $img;
 }
 
@@ -335,6 +334,25 @@ func freeSectorIn(
 }
 
 /**
+ * The free blocks a track's bitmap shows.
+ *
+ * The count byte is rewritten from this rather than stepped by one, because
+ * on a damaged disk the count can disagree with the bitmap, and a step would
+ * leave the byte range.
+ *
+ * @param bits {bytes} the track's three bitmap bytes
+ * @param track {int} the track, whose length bounds the bits that count
+ * @return {int} how many of its sectors are free
+ */
+func freeInMap(bits as bytes, track as int) {
+    def free as int init 0;
+    for (def s in 0..sectorsPerTrack($track)) {
+        $free = $free + (($bits[$s // 8] >> ($s % 8)) & 1);
+    }
+    return $free;
+}
+
+/**
  * Mark a block taken in a BAM sector held outside the image.
  *
  * The batching half of {@link allocateSector}: a caller reserving a whole
@@ -352,7 +370,7 @@ func claimIn(bam as bytes, format as DiskFormat, track as int, sector as int) {
     def byteAt as int init $at + 1 + ($sector // 8);
     def out as bytes init $bam;
     $out[$byteAt] = clearBit($out[$byteAt], $sector % 8);
-    $out[$at] = $out[$at] - 1;
+    $out[$at] = freeInMap($out[$at + 1..$at + 4], $track);
     return $out;
 }
 
@@ -382,7 +400,7 @@ func releaseIn(bam as bytes, format as DiskFormat, track as int, sector as int) 
             " is already free");
     }
     $bam[$byteAt] = setBit($bam[$byteAt], $sector % 8);
-    $bam[$at] = $bam[$at] + 1;
+    $bam[$at] = freeInMap($bam[$at + 1..$at + 4], $track);
     return $bam;
 }
 

@@ -367,7 +367,16 @@ export func reformat(img as Image, name as string, id as string) as Image {
 export func quickFormat(img as Image, name as string) as Image {
     def opts as FormatOptions init fullOptions(0);
     $opts.mode = FormatMode.Quick;
-    return reformatWith($img, $opts, $name, diskId($img));
+    # The ID is copied as bytes: it can be blank or hold codes that do not
+    # survive decoding.
+    def at as int init headerOffsetFor($img.format) + 0x12;
+    def id as bytes init readSector($img, DIRECTORY_TRACK, BAM_SECTOR)[$at..$at + 2];
+    return patchSector(
+        reformatWith($img, $opts, $name, "00"),
+        DIRECTORY_TRACK,
+        BAM_SECTOR,
+        $at,
+        $id);
 }
 
 /**
@@ -394,14 +403,18 @@ export func reformatWith(
     name as string,
     id as string) as Image {
     def opts as FormatOptions init resolveFormatOptions(imageOptions($img, $options));
-    match ($opts.mode) {
-        when Quick { return writeSystemBlocks($img, $opts, $name, $id); }
-        when Full {
-            def wiped as Image init clearErrorTable(fillBlocks($img, $opts.fill));
-            return writeSystemBlocks($wiped, $opts, $name, $id);
-        }
+    def at as int init headerOffsetFor($img.format) + 0x15;
+    def kind as bytes init readSector($img, DIRECTORY_TRACK, BAM_SECTOR)[$at..$at + 2];
+    def out as Image init $img;
+    if ($opts.mode == FormatMode.Full) {
+        $out = clearErrorTable(fillBlocks($img, $opts.fill));
     }
-    return $img;
+    $out = writeSystemBlocks($out, $opts, $name, $id);
+    if ($options.dosType == "") {
+        # kept as bytes, for the same reason as the ID in quickFormat
+        return patchSector($out, DIRECTORY_TRACK, BAM_SECTOR, $at, $kind);
+    }
+    return $out;
 }
 
 /**
@@ -433,9 +446,6 @@ func imageOptions(img as Image, options as FormatOptions) {
     $opts.tracks = $img.tracks;
     $opts.format = $img.format;
     $opts.errorInfo = $img.errorInfo;
-    if ($opts.dosType == "") {
-        $opts.dosType = dosType($img);
-    }
     return $opts;
 }
 
