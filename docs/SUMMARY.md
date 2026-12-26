@@ -1,6 +1,3 @@
-<!-- SPDX-License-Identifier: LGPL-3.0-only -->
-<!-- SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev> -->
-
 # Summary
 
 [Introduction](index.md)
@@ -12,6 +9,7 @@
 - [Reading and writing files](guide/files.md)
 - [PETSCII](guide/petscii.md)
 - [Blocks and the BAM](guide/sectors.md)
+- [Errors](guide/errors.md)
 
 # Reference
 
