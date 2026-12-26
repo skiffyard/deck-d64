@@ -451,8 +451,7 @@ func testFindBytesReturnsEveryMatchInOrder() {
 }
 
 func testFindBytesFindsAMatchAnywhereOnTheDisk() {
-    # no windowing to trip over any more, but the property still holds: a
-    # match is found wherever it sits, including hard against either end
+    # a match is found wherever it sits, including hard against either end
     def mark as bytes;
     $mark[] = 0xc7;
     $mark[] = 0x2a;
