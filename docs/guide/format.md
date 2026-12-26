@@ -1,6 +1,3 @@
-<!-- SPDX-License-Identifier: LGPL-3.0-only -->
-<!-- SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev> -->
-
 # Formatting a disk
 
 `formatDisk` is `NEW0:NAME,ID` on a 1541: a blank BAM and disk header in
