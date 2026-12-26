@@ -1,6 +1,3 @@
-<!-- SPDX-License-Identifier: LGPL-3.0-only -->
-<!-- SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev> -->
-
 # Versioning
 
 `deck.toml` `package.version` is the deck's only version, authored and
@@ -24,6 +21,6 @@ carrying a prerelease suffix (`0.3.0-rc1`).
 
 | Workflow | Trigger | Does |
 |---|---|---|
-| `test.yml` | every commit, every branch, every PR | fmt, lint, guards, suites, examples, `jennifer-tiny` |
-| `docs.yml` | release tag, push to `main`, PR | Grimoire's shared Pages workflow: publish the book of the highest release tag (`main` before the first); a PR only builds |
+| `test.yml` | push to `main`, PR, manual dispatch, a call from `release.yml` | fmt, lint, guards, suites, examples, `jennifer-tiny` |
+| `docs.yml` | push to `main`, PR, manual dispatch (`release.yml` dispatches it after a release) | Grimoire's shared Pages workflow: publish the book of the highest release tag (`main` before the first); a PR only builds |
 | `release.yml` | stable version tag | the same gate, then pack and release |
