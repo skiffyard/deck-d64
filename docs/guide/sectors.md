@@ -79,7 +79,9 @@ def all as bytes init d64.readBlocks($img, d64.Link{track: 1, sector: 0},
 
 Four bytes per track: a free-sector count, then a 24-bit map where a **set bit
 means free**. `blocksFree` sums the counts of every track but 18;
-`trackBlocksFree` reads one count byte as stored.
+`trackBlocksFree` reads one count byte as stored. The allocator and `writeFile`
+go by the map, so on a disk whose counts are wrong a file can fit although
+`blocksFree` is 0.
 
 ```jennifer
 d64.blocksFree($img);              # 664 on a fresh 35-track disk

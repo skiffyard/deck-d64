@@ -8,8 +8,11 @@
 /** The byte CBM DOS pads a short name with: shifted space. */
 export def const PAD_BYTE as int init 0xa0;
 
-/** The byte an unmappable character becomes: PETSCII `?`. */
+/** The byte an unmappable character becomes in text: PETSCII `?`. */
 export def const SUBSTITUTE_BYTE as int init 0x3f;
+
+/** The Unicode picture of control code 0; those of 1 to `$1f` follow it. */
+def const CONTROL_PICTURES as int init 0x2400;
 
 /** The longest filename CBM DOS stores. */
 export def const MAX_FILENAME as int init 16;
@@ -111,9 +114,10 @@ def const GRAPHICS as list of int init [
     0x25e5
 ];
 
-# Every byte decoded once at load, per character set, so decoding a name is a
-# list lookup per byte. A pad byte reads as a space here; decodeNameIn drops
-# the trailing ones before it looks anything up.
+# Every byte of a name decoded once at load, per character set, so decoding a
+# name is a list lookup per byte. A pad byte reads as a space here; decodeNameIn
+# drops the trailing ones before it looks anything up. A control code $00-$1f
+# reads as its control picture, so a name cannot break a line or steer a terminal.
 def const SHIFTED_TEXT as list of string init decodeTable(Charset.Shifted);
 def const UNSHIFTED_TEXT as list of string init decodeTable(Charset.Unshifted);
 # The shifted table lower-cased, for comparing names without decoding them.
@@ -237,7 +241,8 @@ export func fromPetsciiIn(data as bytes, charset as Charset) as string {
  *
  * @param name {string} the filename, 1 to 16 characters
  * @return {bytes} 16 PETSCII bytes
- * @throws {Error} when the name is empty, too long, or contains the pad byte
+ * @throws {Error} when the name is empty, too long, or contains a control
+ *                 character, the pad byte or a character without a PETSCII code
  * @example
  *   encodeName("hello");   # $48 $45 $4c $4c $4f then 11 x $a0
  */
@@ -248,17 +253,24 @@ export func encodeName(name as string) as bytes {
 /**
  * Encode a filename in a chosen character set.
  *
- * `Charset.Unshifted` is what writes a name made of border graphics.
+ * `Charset.Unshifted` is what writes a name made of border graphics. A
+ * character without a PETSCII code throws rather than becoming `?` as in
+ * {@link toPetsciiIn}: two such names would be the same on the disk. The
+ * control pictures {@link decodeNameIn} gives are written as their bytes.
  *
  * @param name {string}    the filename, 1 to 16 characters
  * @param charset {Charset} which character set to write it in
  * @return {bytes} 16 PETSCII bytes, padded with {@link PAD_BYTE}
- * @throws {Error} when the name is empty, too long, or contains the pad byte
+ * @throws {Error} when the name is empty, too long, or contains a control
+ *                 character, the pad byte or a character without a PETSCII code
  * @example
  *   encodeNameIn("╭──────────────╮", Charset.Unshifted);
  */
 export func encodeNameIn(name as string, charset as Charset) as bytes {
-    def encoded as bytes init toPetsciiIn($name, $charset);
+    def encoded as bytes;
+    for (def ch in strings.chars($name)) {
+        $encoded[] = nameByte($name, $ch, $charset);
+    }
     if (len($encoded) == 0) {
         fail("a filename cannot be empty");
     }
@@ -275,6 +287,30 @@ export func encodeNameIn(name as string, charset as Charset) as bytes {
         $out[] = PAD_BYTE;
     }
     return $out;
+}
+
+/**
+ * One character of a filename as its PETSCII byte.
+ *
+ * @param name {string} the whole name, for the message
+ * @param ch {string} the character
+ * @param charset {Charset} which character set to write it in
+ * @return {int} the byte
+ * @throws {Error} on a control character or one without a PETSCII code
+ */
+func nameByte(name as string, ch as string, charset as Charset) {
+    def cp as int init convert.toCodepoint($ch);
+    if ($cp >= CONTROL_PICTURES and $cp < CONTROL_PICTURES + 0x20) {
+        return $cp - CONTROL_PICTURES;
+    }
+    if ($cp < 0x20) {
+        fail("a filename cannot contain the control character $" + io.sprintf("%d|base=16", $cp));
+    }
+    def b as int init petsciiFromCodepoint($cp, $charset);
+    if ($b == SUBSTITUTE_BYTE and $ch != "?") {
+        fail("filename \"" + $name + "\" contains \"" + $ch + "\", which PETSCII does not have");
+    }
+    return $b;
 }
 
 /**
@@ -295,7 +331,8 @@ export func decodeName(raw as bytes) as string {
  * Decode the 16 name bytes of a directory entry in a chosen character set.
  *
  * Trailing pad bytes are dropped; a pad byte in the middle of a name is kept
- * as a space, because some mastering tools write names that way.
+ * as a space, because some mastering tools write names that way. A control
+ * code `$00`-`$1f` reads as its control picture, `U+2400` plus the byte.
  *
  * @param raw {bytes}     the 16 name bytes
  * @param charset {Charset} which character set to read them in
@@ -380,7 +417,7 @@ func nameMatches(raw as bytes, wanted as list of string) {
 }
 
 /**
- * Every byte's text in one character set, for the decode tables.
+ * Every byte's text in a name in one character set, for the decode tables.
  *
  * @param charset {Charset} which character set to decode in
  * @return {list of string} 256 entries, indexed by byte
@@ -390,6 +427,8 @@ func decodeTable(charset as Charset) {
     for (def b as int init 0; $b < 256; $b = $b + 1) {
         if ($b == PAD_BYTE) {
             $out[] = " ";
+        } elseif ($b < 0x20) {
+            $out[] = convert.fromCodepoint(CONTROL_PICTURES + $b);
         } else {
             $out[] = convert.fromCodepoint(codepointFromPetscii($b, $charset));
         }

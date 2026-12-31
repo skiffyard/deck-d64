@@ -105,7 +105,42 @@ export func readChain(img as Image, track as int, sector as int) as bytes {
  *   def raw as bytes init readFile($img, "hello");
  */
 export func readFile(img as Image, name as string) as bytes {
-    def entry as Entry init findFile($img, $name);
+    return contentsOf($img, findFile($img, $name));
+}
+
+/**
+ * Read the contents of the file one directory entry stands for.
+ *
+ * Several files on a disk can have names that read alike, and a name finds
+ * only the first of them. An entry from {@link listFiles} finds any.
+ *
+ * @param img {Image} the disk to read
+ * @param entry {Entry} the entry, as {@link listFiles} gave it for this image
+ * @return {bytes} the file's contents, as {@link readFile}
+ * @throws {Error} when the slot no longer holds the entry, the entry is a DEL
+ *                 entry, or its chain is broken
+ * @example
+ *   for (def e in listFiles($img)) {
+ *       if ($e.kind != FileType.Del) {
+ *           io.printf("%d %s: %d bytes\n", $e.slot, $e.name, len(readEntry($img, $e)));
+ *       }
+ *   }
+ */
+export func readEntry(img as Image, entry as Entry) as bytes {
+    checkEntry($img, $entry);
+    return contentsOf($img, $entry);
+}
+
+/**
+ * The contents of the file an entry stands for, the entry taken as it is.
+ *
+ * @param img {Image} the disk to read
+ * @param entry {Entry} an entry read from this image
+ * @return {bytes} the file's contents
+ * @throws {Error} for a DEL entry or a broken chain
+ */
+func contentsOf(img as Image, entry as Entry) {
+    def name as string init $entry.name;
     if ($entry.kind == FileType.Del) {
         fail("\"" + $name + "\" is a DEL entry, not a file - its first-block" +
             " pointer means nothing. Use readChain to read blocks directly");
@@ -181,8 +216,9 @@ export func writeFile(img as Image, name as string, kind as FileType, data as by
     if ($slot < 0) {
         $slot = freeSlotIndex($out);
     }
-    if (blocksFree($out) < $blocks) {
-        fail("the disk holds " + convert.toString(blocksFree($out)) + " free blocks; \"" + $name +
+    def room as int init bitmapBlocksFree($out);
+    if ($room < $blocks) {
+        fail("the disk holds " + convert.toString($room) + " free blocks; \"" + $name +
             "\" needs " + convert.toString($blocks));
     }
     def chain as list of Link;
@@ -238,13 +274,10 @@ export func writeProgram(img as Image, name as string, address as int, data as b
     if ($address < 0 or $address > 0xffff) {
         fail("a load address is 0 to 65535, not " + convert.toString($address));
     }
-    def raw as bytes;
-    $raw[] = $address & 0xff;
-    $raw[] = ($address >> 8) & 0xff;
-    for (def i as int init 0; $i < len($data); $i = $i + 1) {
-        $raw[] = $data[$i];
-    }
-    return writeFile($img, $name, FileType.Prg, $raw);
+    def head as bytes;
+    $head[] = $address & 0xff;
+    $head[] = ($address >> 8) & 0xff;
+    return writeFile($img, $name, FileType.Prg, binary.join([$head, $data]));
 }
 
 /**
@@ -288,7 +321,39 @@ export func updateFile(img as Image, name as string, kind as FileType, data as b
  *   $img = deleteFile($img, "hello");
  */
 export func deleteFile(img as Image, name as string) as Image {
-    def entry as Entry init findFile($img, $name);
+    return scratchFile($img, findFile($img, $name));
+}
+
+/**
+ * Scratch the file one directory entry stands for.
+ *
+ * For a file whose name another one shares; see {@link readEntry}.
+ *
+ * @param img {Image} the disk to change
+ * @param entry {Entry} the entry, as {@link listFiles} gave it for this image
+ * @return {Image} the image without the file, as {@link deleteFile}
+ * @throws {Error} when the slot no longer holds the entry, the file is locked,
+ *                 or its chain is broken or runs through the BAM or the
+ *                 directory
+ * @example
+ *   $img = deleteEntry($img, listFiles($img)[1]);
+ */
+export func deleteEntry(img as Image, entry as Entry) as Image {
+    checkEntry($img, $entry);
+    return scratchFile($img, $entry);
+}
+
+/**
+ * Scratch the file an entry stands for, the entry taken as it is.
+ *
+ * @param img {Image} the disk to change
+ * @param entry {Entry} an entry read from this image
+ * @return {Image} the image without the file
+ * @throws {Error} for a locked file, or a chain that is broken or runs through
+ *                 the BAM or the directory
+ */
+func scratchFile(img as Image, entry as Entry) {
+    def name as string init $entry.name;
     if ($entry.locked) {
         fail("\"" + $name + "\" is locked - unlock it before scratching it");
     }
@@ -404,13 +469,24 @@ func storeChain(img as Image, chain as list of Link, data as bytes) {
         $blockAt[$at] = binary.join($parts);
         $offsets[] = $at;
     }
-    # One splice in offset order; the tail keeps the error table, if any.
+    return spliceAt($img, $offsets, $blockAt);
+}
+
+/**
+ * Replace pieces of the image in one pass, in offset order.
+ *
+ * @param img {Image} the disk to change
+ * @param offsets {list of int} where the pieces go, in any order
+ * @param pieceAt {map of int to bytes} the piece for each offset; none overlaps another
+ * @return {Image} the image with the pieces written, its error table kept
+ */
+func spliceAt(img as Image, offsets as list of int, pieceAt as map of int to bytes) {
     def parts as list of bytes;
     def from as int init 0;
     for (def offset in lists.sort($offsets)) {
         $parts[] = $img.data[$from..$offset];
-        $parts[] = $blockAt[$offset];
-        $from = $offset + SECTOR_SIZE;
+        $parts[] = $pieceAt[$offset];
+        $from = $offset + len($pieceAt[$offset]);
     }
     $parts[] = $img.data[$from..];
     $img.data = binary.join($parts);
@@ -610,24 +686,27 @@ export func patchFile(img as Image, name as string, offset as int, data as bytes
         fail("a patch needs at least one byte");
     }
     def info as FileInfo init fileInfo($img, $name);
-    if ($offset < 0 or $offset + len($data) > $info.size) {
+    if ($offset < 0 or $offset > $info.size - len($data)) {
         fail("a patch of " + convert.toString(len($data)) + " bytes at " +
             convert.toString($offset) + " does not fit \"" + $name + "\", which holds " +
             convert.toString($info.size) + " - a patch cannot change the length");
     }
-    def raw as bytes init $img.data;
-    def current as int init -1;
-    def base as int init 0;
-    for (def i as int init 0; $i < len($data); $i = $i + 1) {
-        def pos as int init $offset + $i;
-        def which as int init $pos // DATA_BYTES_PER_SECTOR;
-        if ($which != $current) {
-            $current = $which;
-            $base = sectorOffset($info.chain[$which].track, $info.chain[$which].sector) + 2;
+    # one piece per block the patch touches
+    def pieceAt as map of int to bytes init {};
+    def offsets as list of int;
+    def done as int init 0;
+    while ($done < len($data)) {
+        def pos as int init $offset + $done;
+        def inBlock as int init $pos % DATA_BYTES_PER_SECTOR;
+        def take as int init len($data) - $done;
+        if ($take > DATA_BYTES_PER_SECTOR - $inBlock) {
+            $take = DATA_BYTES_PER_SECTOR - $inBlock;
         }
-        $raw[$base + ($pos % DATA_BYTES_PER_SECTOR)] = $data[$i];
+        def link as Link init $info.chain[$pos // DATA_BYTES_PER_SECTOR];
+        def at as int init sectorOffset($link.track, $link.sector) + 2 + $inBlock;
+        $pieceAt[$at] = $data[$done..$done + $take];
+        $offsets[] = $at;
+        $done = $done + $take;
     }
-    def out as Image init $img;
-    $out.data = $raw;
-    return $out;
+    return spliceAt($img, $offsets, $pieceAt);
 }

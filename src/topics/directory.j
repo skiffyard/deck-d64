@@ -150,11 +150,12 @@ export func fileTypeByte(kind as FileType, closed as bool, locked as bool) as in
  *
  * The chain starts at 18/1 and each block points at the next through its
  * first two bytes; a track byte of 0 ends it. The walk is bounded by the
- * track length, so a corrupt image that links a block to itself throws.
+ * track length, so a corrupt image that links a block to itself throws, and
+ * so does one that runs through the BAM at 18/0.
  *
  * @param img {Image} the disk to read
  * @return {list of Link} the directory blocks
- * @throws {Error} when the chain loops or leaves track 18
+ * @throws {Error} when the chain loops, leaves track 18 or runs through the BAM
  * @example
  *   len(directorySectors(formatDisk("d", "01")));   # 1
  */
@@ -167,6 +168,9 @@ export func directorySectors(img as Image) as list of Link {
         if ($track != DIRECTORY_TRACK) {
             fail("the directory chain leaves track 18 at " + convert.toString($track) + "/" +
                 convert.toString($sector));
+        }
+        if ($sector == BAM_SECTOR) {
+            fail("the directory chain runs through the BAM at 18/0");
         }
         if (len($chain) >= $guard) {
             fail("the directory chain loops - more than " + convert.toString($guard) +
@@ -474,6 +478,23 @@ func decodeEntry(block as bytes, index as int, slot as int) {
 }
 
 /**
+ * Refuse an entry that is not what its slot holds.
+ *
+ * @param img {Image} the disk to read
+ * @param entry {Entry} the entry, as {@link listFiles} gave it
+ * @throws {Error} when the slot is past the end of the directory chain, free,
+ *                 or holds anything else than the entry
+ */
+func checkEntry(img as Image, entry as Entry) {
+    def raw as bytes init slotBytes($img, $entry.slot);
+    if ($raw[2] == 0 or decodeEntry($raw, 0, $entry.slot) != $entry) {
+        fail("directory slot " + convert.toString($entry.slot) + " does not hold \"" +
+            $entry.name + "\" as this entry has it - list the files again");
+    }
+    return;
+}
+
+/**
  * The 32 bytes of one directory slot.
  *
  * @param img {Image} the disk to read
@@ -585,7 +606,8 @@ func freeSlotIndex(img as Image) {
  *
  * @param img {Image} the disk to change
  * @return {Image} the image with a longer directory
- * @throws {Error} when track 18 has no block left
+ * @throws {Error} when track 18 has no block left, or the BAM shows its own block or a directory
+ *                 block as free
  */
 func extendDirectory(img as Image) {
     def chain as list of Link init directorySectors($img);
@@ -599,6 +621,13 @@ func extendDirectory(img as Image) {
     if ($spare < 0) {
         fail("the directory is full: all " + convert.toString(MAX_DIRECTORY_ENTRIES) +
             " slots are taken");
+    }
+    # On a damaged disk the free block can be one that is in use; taking it
+    # would blank the files listed there.
+    if ($spare == BAM_SECTOR or
+        lists.contains($chain, Link{track: DIRECTORY_TRACK, sector: $spare})) {
+        fail("the BAM shows 18/" + convert.toString($spare) +
+            " as free, which holds the BAM or the directory");
     }
     def out as Image init allocateSector($img, DIRECTORY_TRACK, $spare);
     $out = writeSector($out, DIRECTORY_TRACK, $spare, blankDirectorySector());

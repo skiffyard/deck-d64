@@ -291,6 +291,10 @@ func testTheDecodeTablesMatchTheDecoder() {
         if ($b == PAD_BYTE) {
             testing.assertEqual(SHIFTED_TEXT[$b], " ");
             testing.assertEqual(UNSHIFTED_TEXT[$b], " ");
+        } elseif ($b < 0x20) {
+            # a control code reads as its picture in a name
+            testing.assertEqual(SHIFTED_TEXT[$b], convert.fromCodepoint(0x2400 + $b));
+            testing.assertEqual(UNSHIFTED_TEXT[$b], SHIFTED_TEXT[$b]);
         } else {
             testing.assertEqual(
                 SHIFTED_TEXT[$b],
@@ -327,4 +331,35 @@ func testNameMatchesIgnoresCaseAndTrailingPadding() {
     $gap[1] = PAD_BYTE;
     $gap[2] = 0x42;
     testing.assertTrue(nameMatches($gap, strings.chars("a b")));
+}
+
+func testControlCodesInNamesReadAsPictures() {
+    def raw as bytes init encodeName("ab");
+    $raw[1] = 0x1b;
+    $raw[2] = 0x0d;
+    testing.assertEqual(decodeName($raw), "a␛␍");
+    testing.assertEqual(decodeNameIn($raw, Charset.Unshifted), "A␛␍");
+    # the pictures are written as the bytes they stand for
+    testing.assertEqual(encodeName("a␛␍"), $raw);
+    # text keeps its control codes
+    testing.assertEqual(fromPetscii($raw[..3]), "a\u001b\n");
+}
+
+func encodeNameWithAnAccent() {
+    encodeName("caf\u00e9");
+}
+
+func encodeNameWithAShiftedGraphic() {
+    encodeName("╭");
+}
+
+func encodeNameWithANewline() {
+    encodeName("a\nb");
+}
+
+func testANameMustBeWritableInPetscii() {
+    testing.assertThrows("encodeNameWithAnAccent", ERROR_KIND);
+    testing.assertThrows("encodeNameWithAShiftedGraphic", ERROR_KIND);
+    testing.assertThrows("encodeNameWithANewline", ERROR_KIND);
+    testing.assertEqual(encodeName("a?")[1], SUBSTITUTE_BYTE);
 }

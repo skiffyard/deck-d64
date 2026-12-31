@@ -103,9 +103,16 @@ d64.decodeName(d64.encodeName("hello"));   # "hello"
 ```
 
 `encodeName` throws on an empty name, one over 16 PETSCII bytes, and one
-containing the pad byte. `decodeName` drops trailing padding and decodes a pad
-byte inside a name as a space. Every filename argument in the deck goes
-through `encodeName`.
+containing the pad byte, a control character or a character PETSCII does not
+have: `my_file` and `é` are not names. Only text gets the `?` substitution,
+because two names with a `?` for different characters would be the same on the
+disk. Every name written to the disk goes through `encodeName`.
+
+`decodeName` drops trailing padding and decodes a pad byte inside a name as a
+space. A control code `$00`-`$1f` in a name reads as its control picture
+(`U+2400` plus the byte: `$0d` is `␍`, `$1b` is `␛`), so a listing of an
+untrusted disk has one line per file and no terminal escapes. `encodeName`
+writes the pictures back as those bytes.
 
 ## Wildcards
 

@@ -388,7 +388,7 @@ func checkedRun(img as Image, first as Link, count as int) {
         fail("a block run is 1 or more blocks, not " + convert.toString($count));
     }
     def start as int init checkedOffset($img, $first.track, $first.sector) // SECTOR_SIZE;
-    if ($start + $count > blockCount($img)) {
+    if ($count > blockCount($img) - $start) {
         fail("a run of " + convert.toString($count) + " blocks from " +
             convert.toString($first.track) + "/" + convert.toString($first.sector) +
             " reaches past the last block of this image");
@@ -421,17 +421,14 @@ export func patchSector(
     if (len($data) == 0) {
         fail("a patch needs at least one byte");
     }
-    if ($offset < 0 or $offset + len($data) > SECTOR_SIZE) {
+    if ($offset < 0 or $offset > SECTOR_SIZE - len($data)) {
         fail("a patch of " + convert.toString(len($data)) + " bytes at offset " +
             convert.toString($offset) + " does not fit in a 256-byte block");
     }
     def at as int init checkedOffset($img, $track, $sector) + $offset;
-    def raw as bytes init $img.data;
-    for (def i as int init 0; $i < len($data); $i = $i + 1) {
-        $raw[$at + $i] = $data[$i];
-    }
+    def parts as list of bytes init [$img.data[0..$at], $data, $img.data[$at + len($data)..]];
     def out as Image init $img;
-    $out.data = $raw;
+    $out.data = binary.join($parts);
     return $out;
 }
 
@@ -471,12 +468,13 @@ export func readAt(img as Image, offset as int, length as int) as bytes {
  */
 export func writeAt(img as Image, offset as int, data as bytes) as Image {
     checkedRange($img, $offset, len($data));
-    def raw as bytes init $img.data;
-    for (def i as int init 0; $i < len($data); $i = $i + 1) {
-        $raw[$offset + $i] = $data[$i];
-    }
+    def parts as list of bytes init [
+        $img.data[0..$offset],
+        $data,
+        $img.data[$offset + len($data)..]
+    ];
     def out as Image init $img;
-    $out.data = $raw;
+    $out.data = binary.join($parts);
     return $out;
 }
 
@@ -535,8 +533,8 @@ func checkedRange(img as Image, offset as int, length as int) {
     if ($length < 1) {
         fail("a byte range is 1 or more bytes, not " + convert.toString($length));
     }
-    if ($offset < 0 or $offset + $length > $limit) {
-        fail("bytes " + convert.toString($offset) + ".." + convert.toString($offset + $length) +
+    if ($offset < 0 or $offset > $limit - $length) {
+        fail(convert.toString($length) + " bytes at " + convert.toString($offset) +
             " leave this image, which holds " + convert.toString($limit) + " bytes of blocks");
     }
     return;

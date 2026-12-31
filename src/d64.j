@@ -12,10 +12,11 @@
  *
  *   format   {@link formatDisk} / {@link formatDiskWith} / {@link reformat}
  *   list     {@link listFiles} / {@link findFiles} / {@link directoryText}
- *   read     {@link readFile} / {@link readText} / {@link readProgram}
+ *   read     {@link readFile} / {@link readText} / {@link readProgram} /
+ *            {@link readEntry}
  *   write    {@link writeFile} / {@link writeText} / {@link writeProgram}
  *   replace  {@link updateFile}
- *   scratch  {@link deleteFile}
+ *   scratch  {@link deleteFile} / {@link deleteEntry}
  *   blocks   {@link readSector} / {@link writeSector} / {@link blocksFree}
  *
  * Four BAM layouts: `DiskFormat.Cbm`, the stock 35-track one, and

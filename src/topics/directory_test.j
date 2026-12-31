@@ -377,3 +377,100 @@ func testScratchingARelFileFreesItsSideSectors() {
     testing.assertEqual(blocksFree(diskWithRel()), 662);
     testing.assertEqual(blocksFree(deleteFile(diskWithRel(), "data")), 664);
 }
+
+/**
+ * A disk whose directory blocks are all full, with one block of track 18
+ * marked free in the BAM.
+ * @param files {int} one-block files to write, a multiple of 8
+ * @param sector {int} the only free sector of track 18
+ * @return {Image} the disk
+ */
+func damagedMapDisk(files as int, sector as int) {
+    def img as Image init formatDisk("d", "01");
+    for (def i in 0..$files) {
+        $img = writeText($img, "f" + convert.toString($i), FileType.Seq, "x");
+    }
+    def entry as bytes init binary.make(4);
+    $entry[0] = 1;
+    $entry[1 + $sector // 8] = 1 << ($sector % 8);
+    def at as int init bamEntryOffset(DiskFormat.Cbm, DIRECTORY_TRACK);
+    return patchSector($img, DIRECTORY_TRACK, BAM_SECTOR, $at, $entry);
+}
+
+func extendOverTheFirstDirectoryBlock() {
+    writeText(damagedMapDisk(16, FIRST_DIRECTORY_SECTOR), "new", FileType.Seq, "y");
+}
+
+func extendOverTheLastDirectoryBlock() {
+    writeText(damagedMapDisk(16, 4), "new", FileType.Seq, "y");
+}
+
+func extendOverTheBam() {
+    writeText(damagedMapDisk(8, BAM_SECTOR), "new", FileType.Seq, "y");
+}
+
+func testTheDirectoryNeverGrowsIntoABlockInUse() {
+    for (def f in [
+        "extendOverTheFirstDirectoryBlock",
+        "extendOverTheLastDirectoryBlock",
+        "extendOverTheBam"
+    ]) {
+        testing.assertThrows($f, ERROR_KIND);
+    }
+    try {
+        extendOverTheBam();
+    } catch (e) {
+        testing.assertTrue(strings.contains($e.message, "18/0 as free"));
+    }
+    # a block that really is free still extends it
+    def img as Image init writeText(damagedMapDisk(16, 9), "new", FileType.Seq, "y");
+    testing.assertEqual(len(listFiles($img)), 17);
+    testing.assertEqual(directorySectors($img)[2].sector, 9);
+}
+
+func directoryThroughTheBam() {
+    def link as bytes init binary.make(2);
+    $link[0] = DIRECTORY_TRACK;
+    def img as Image init patchSector(
+        formatDisk("d", "01"),
+        DIRECTORY_TRACK,
+        FIRST_DIRECTORY_SECTOR,
+        0,
+        $link);
+    # without a link of its own the BAM would end the chain
+    listFiles(patchSector($img, DIRECTORY_TRACK, BAM_SECTOR, 0, binary.make(1)));
+}
+
+func testADirectoryThroughTheBamThrows() {
+    testing.assertThrows("directoryThroughTheBam", ERROR_KIND);
+}
+
+func writeANameWithAnAccent() {
+    writeText(formatDisk("d", "01"), "\u00e9", FileType.Seq, "x");
+}
+
+func renameToANameWithAnAccent() {
+    def img as Image init writeText(formatDisk("d", "01"), "a", FileType.Seq, "x");
+    renameFile($img, "a", "\u00e9");
+}
+
+func testANameThatCannotBeStoredIsRefused() {
+    testing.assertThrows("writeANameWithAnAccent", ERROR_KIND);
+    testing.assertThrows("renameToANameWithAnAccent", ERROR_KIND);
+}
+
+func testControlCodesInANameStayOutOfTheListing() {
+    def img as Image init writeText(formatDisk("d", "01"), "a.b", FileType.Seq, "x");
+    def codes as bytes init binary.make(2, 0x1b);
+    $codes[1] = 0x0d;
+    $img = patchSector($img, DIRECTORY_TRACK, FIRST_DIRECTORY_SECTOR, 6, $codes);
+    testing.assertEqual(listFiles($img)[0].name, "a␛␍");
+    for (def charset in [Charset.Shifted, Charset.Unshifted]) {
+        def text as string init directoryTextIn($img, $charset);
+        testing.assertFalse(strings.contains($text, "\u001b"));
+        testing.assertEqual(len(strings.split($text, "\n")), 4);
+    }
+    # the listed name finds the file
+    testing.assertEqual(readText($img, "a␛␍"), "x");
+    testing.assertTrue(hasFile(updateFile($img, "a␛␍", FileType.Seq, binary.make(1)), "a␛␍"));
+}

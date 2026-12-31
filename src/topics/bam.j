@@ -113,6 +113,27 @@ export func blocksFree(img as Image) as int {
 }
 
 /**
+ * Free blocks a file could use, counted in the bitmap.
+ *
+ * {@link blocksFree} sums the count bytes, which is what the drive prints;
+ * the allocator goes by the bitmap, and on a damaged disk the two differ.
+ *
+ * @param img {Image} the disk to read
+ * @return {int} free blocks, track 18 left out
+ */
+func bitmapBlocksFree(img as Image) {
+    def bam as bytes init readSector($img, DIRECTORY_TRACK, BAM_SECTOR);
+    def total as int init 0;
+    for (def t in 1..$img.tracks + 1) {
+        def at as int init bamEntryOffset($img.format, $t);
+        if ($t != DIRECTORY_TRACK and $at >= 0) {
+            $total = $total + freeInMap($bam[$at + 1..$at + 4], $t);
+        }
+    }
+    return $total;
+}
+
+/**
  * Mark a block taken.
  *
  * Allocating a block that is already taken throws: two chains would share it,

@@ -42,17 +42,27 @@ Out of scope:
   still finds every free block.
 - **The bitmap is the truth.** The free-sector search trusts the BAM bits
   and ignores the per-track free count, since a damaged disk can disagree
-  with itself. Taking or freeing a block rewrites the track's count from the
-  bitmap.
+  with itself; `writeFile` counts the bitmap to see whether a file fits.
+  `blocksFree` keeps the count bytes, the figure the drive prints. Taking or
+  freeing a block rewrites the track's count from the bitmap.
+- **An entry must match its slot.** `readEntry` and `deleteEntry` compare the
+  whole entry with the slot, not the position alone: after a change, the slot
+  can belong to another file.
 - **DEL entries own no blocks.** `readFile` refuses them and `deleteFile`
   clears the slot without freeing anything: scene disks use DEL slots as
   decoration with garbage block pointers, often pointing at the BAM.
 - **Scratch as the drive does it.** Deleting zeroes only the type byte; name
   and pointer stay. A zero type byte is a free slot.
 - **Names.** 1 to `MAX_FILENAME` (16) PETSCII bytes, never the `PAD_BYTE`.
-  Lookup is case-insensitive and compares raw bytes, without decoding.
-  `matchName` follows the drive: `*` ends the pattern, so `he*lo` matches
-  every name starting `he`.
+  A character without a PETSCII code throws: stored as `?` it could not be
+  found again, and two such names would collide. Text (`toPetscii`)
+  substitutes. Lookup is case-insensitive and compares raw bytes, without
+  decoding.
+- **Control codes in names read as control pictures** (`U+2400` plus the
+  byte), in both character sets, so `directoryText` cannot carry line breaks or
+  terminal escapes from a crafted disk. Text keeps its control codes.
+- **Patterns.** `matchName` follows the drive: `*` ends the pattern, so
+  `he*lo` matches every name starting `he`.
 - **PETSCII defaults to the shifted charset**, the convention of `petcat`
   and `c1541`: `toPetscii("hello")` shows as `HELLO` on a C64™. Some graphics
   characters map above U+FFFF (Symbols for Legacy Computing). `DOS_TYPE` is
@@ -87,6 +97,8 @@ loop or write out of bounds.
 - `open` checks the file size against the six legal lengths before reading;
   `fromBytes` checks the buffer before anything is parsed.
 - A chain that runs through the BAM or the directory is never freed.
+- The directory is never extended into 18/0 or a block of its own chain, even
+  when the BAM shows it as free, and a directory chain through 18/0 throws.
 
 ## Testing and validation
 

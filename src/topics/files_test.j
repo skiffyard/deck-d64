@@ -666,3 +666,115 @@ func testScratchingAChainThroughTheDirectoryIsRefused() {
     $img = patchSector($img, DIRECTORY_TRACK, FIRST_DIRECTORY_SECTOR, 3, $head);
     testing.assertThrowsArgs("deleteFile", [$img, "bad"], ERROR_KIND);
 }
+
+/**
+ * A fresh disk whose BAM count bytes all hold one value.
+ * @param count {int} the value
+ * @return {Image} the disk
+ */
+func disagreeingDisk(count as int) {
+    def img as Image init formatDisk("d", "01");
+    for (def t in 1..TRACKS_STANDARD + 1) {
+        def at as int init bamEntryOffset(DiskFormat.Cbm, $t);
+        $img = patchSector($img, DIRECTORY_TRACK, BAM_SECTOR, $at, binary.make(1, $count));
+    }
+    return $img;
+}
+
+func testWriteFileGoesByTheBitmap() {
+    def img as Image init disagreeingDisk(0);
+    testing.assertEqual(blocksFree($img), 0);
+    $img = writeFile($img, "a", FileType.Seq, binary.make(1000, 7));
+    testing.assertEqual(readFile($img, "a"), binary.make(1000, 7));
+    # 664 blocks are free, whatever the counts say
+    try {
+        writeFile(disagreeingDisk(200), "a", FileType.Seq, binary.make(665 * 254));
+        testing.assertTrue(false);
+    } catch (e) {
+        testing.assertEqual($e.message, "the disk holds 664 free blocks; \"a\" needs 665");
+    }
+}
+
+func patchFileFarPastTheEnd() {
+    def img as Image init writeText(formatDisk("d", "01"), "a", FileType.Seq, "x");
+    patchFile($img, "a", 0x7fffffffffffffff, binary.make(1));
+}
+
+func testAHugePatchOffsetIsADeckError() {
+    testing.assertThrows("patchFileFarPastTheEnd", ERROR_KIND);
+}
+
+# Two files with the same name in two slots, as a damaged or protected disk
+# has them.
+func twinDisk() {
+    def img as Image init writeFile(formatDisk("d", "01"), "one", FileType.Prg, counting(300));
+    $img = writeFile($img, "two", FileType.Prg, counting(5));
+    return patchSlot($img, 1, 5, encodeName("one"));
+}
+
+func testAnEntryReachesAFileItsNameDoesNot() {
+    def img as Image init twinDisk();
+    def files as list of Entry init listFiles($img);
+    testing.assertEqual($files[1].name, "one");
+    testing.assertEqual(readFile($img, "one"), counting(300));
+    testing.assertEqual(readEntry($img, $files[0]), counting(300));
+    testing.assertEqual(readEntry($img, $files[1]), counting(5));
+    $img = deleteEntry($img, $files[1]);
+    testing.assertEqual(listFiles($img), [$files[0]]);
+    testing.assertEqual(readFile($img, "one"), counting(300));
+    testing.assertEqual(blocksFree($img), 662);
+}
+
+func testAnEntryMustBeWhatItsSlotHolds() {
+    for (def f in [
+        "readAScratchedEntry",
+        "readAReusedSlot",
+        "deleteAReusedSlot",
+        "deleteAnEntryLockedSince",
+        "deleteALockedEntry",
+        "readASlotPastTheEnd",
+        "readADelByEntry"
+    ]) {
+        testing.assertThrows($f, ERROR_KIND);
+    }
+}
+
+func readAScratchedEntry() {
+    def img as Image init twinDisk();
+    def e as Entry init listFiles($img)[1];
+    readEntry(deleteEntry($img, $e), $e);
+}
+
+func reusedSlot() {
+    return writeFile(deleteFile(oneBlockDisk(), "small"), "other", FileType.Prg, counting(5));
+}
+
+func readAReusedSlot() {
+    readEntry(reusedSlot(), findFile(oneBlockDisk(), "small"));
+}
+
+func deleteAReusedSlot() {
+    deleteEntry(reusedSlot(), findFile(oneBlockDisk(), "small"));
+}
+
+func deleteAnEntryLockedSince() {
+    def img as Image init oneBlockDisk();
+    deleteEntry(lockFile($img, "small"), findFile($img, "small"));
+}
+
+func deleteALockedEntry() {
+    def img as Image init lockFile(oneBlockDisk(), "small");
+    deleteEntry($img, findFile($img, "small"));
+}
+
+func readASlotPastTheEnd() {
+    def img as Image init oneBlockDisk();
+    def e as Entry init findFile($img, "small");
+    $e.slot = 8;
+    readEntry($img, $e);
+}
+
+func readADelByEntry() {
+    def img as Image init patchSlot(oneBlockDisk(), 0, 2, binary.make(1, 0x80));
+    readEntry($img, listFiles($img)[0]);
+}

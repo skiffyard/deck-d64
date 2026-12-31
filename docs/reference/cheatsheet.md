@@ -176,7 +176,7 @@ Which of the C64™'s two character sets a PETSCII byte is read in. Zero value `
 
 | Function | Returns | Notes |
 |---|---|---|
-| `blocksFree(img)` | `int` | allocatable free blocks, track 18 excluded; 664 on a fresh 35-track disk |
+| `blocksFree(img)` | `int` | free blocks by the BAM's count bytes, track 18 excluded; 664 on a fresh 35-track disk |
 | `trackBlocksFree(img, track)` | `int` | `0` when the track has no BAM entry |
 | `hasBamEntry(img, track)` | `bool` | whether the track is covered |
 | `isFree(img, track, sector)` | `bool` | whether the block is available |
@@ -212,7 +212,7 @@ Which of the C64™'s two character sets a PETSCII byte is read in. Zero value `
 | `renameFile(img, oldName, newName)` | `Image` | throws on a missing file or a name already taken |
 | `lockFile(img, name)` | `Image` | `SCRATCH` then refuses it |
 | `unlockFile(img, name)` | `Image` |  |
-| `directorySectors(img)` | `list of Link` | the directory chain; throws if it loops or leaves track 18 |
+| `directorySectors(img)` | `list of Link` | the directory chain; throws if it loops, leaves track 18 or runs through the BAM |
 | `fileTypeName(kind)` | `string` | `"del"` / `"seq"` / `"prg"` / `"usr"` / `"rel"` |
 | `fileTypeFromName(name)` | `FileType` | inverse, case-insensitive |
 | `fileTypeFromByte(raw)` | `FileType` | the low nibble of a type byte |
@@ -223,6 +223,7 @@ Which of the C64™'s two character sets a PETSCII byte is read in. Zero value `
 | Function | Returns | Notes |
 |---|---|---|
 | `readFile(img, name)` | `bytes` | raw; nothing transcoded. Refuses a DEL entry, which is a directory slot rather than a file |
+| `readEntry(img, entry)` | `bytes` | the same for an entry from `listFiles`: reaches a file whose name another one shares. Throws when the slot no longer holds the entry |
 | `readText(img, name)` | `string` | PETSCII to text |
 | `readProgram(img, name)` | `Program` | split at the load address |
 | `readChain(img, track, sector)` | `bytes` | the payload of any chain, entry or not |
@@ -235,6 +236,7 @@ Which of the C64™'s two character sets a PETSCII byte is read in. Zero value `
 | `updateFile(img, name, kind, data)` | `Image` | replace, or write if absent; throws on a locked file |
 | `patchFile(img, name, offset, data)` | `Image` | overwrite bytes in place; chain, entry and BAM untouched. Cannot change the length |
 | `deleteFile(img, name)` | `Image` | scratch; throws on a locked file, or a chain through the BAM or directory. A DEL entry loses its slot and frees no blocks |
+| `deleteEntry(img, entry)` | `Image` | the same for an entry from `listFiles` |
 
 ## PETSCII
 
@@ -244,8 +246,8 @@ Which of the C64™'s two character sets a PETSCII byte is read in. Zero value `
 | `fromPetscii(data)` | `string` | inverse; `$80`-`$9f` and `$e0`-`$fe` become `?` |
 | `toPetsciiIn(text, charset)` | `bytes` | the same in a chosen character set |
 | `fromPetsciiIn(data, charset)` | `string` | the same in a chosen character set |
-| `encodeName(name)` | `bytes` | 16 PETSCII bytes, pad-filled. Raises on an empty name, one over 16 characters, or one holding the pad byte |
-| `decodeName(raw)` | `string` | trailing padding dropped, an inner pad byte read as a space |
+| `encodeName(name)` | `bytes` | 16 PETSCII bytes, pad-filled. Raises on an empty name, one over 16 characters, or one holding the pad byte, a control character or a character without a PETSCII code |
+| `decodeName(raw)` | `string` | trailing padding dropped, an inner pad byte read as a space, `$00`-`$1f` as control pictures |
 | `encodeNameIn(name, charset)` | `bytes` | the same in a chosen character set |
 | `decodeNameIn(raw, charset)` | `string` | the same in a chosen character set |
 | `matchName(pattern, name)` | `bool` | the drive's `*` and `?`, case-insensitive |
@@ -269,7 +271,7 @@ Which of the C64™'s two character sets a PETSCII byte is read in. Zero value `
 | `MAX_DIRECTORY_ENTRIES` | 144 | 18 blocks of 8 |
 | `MAX_FILENAME` | 16 | characters CBM DOS stores |
 | `PAD_BYTE` | `$a0` | the shifted space a short name is padded with |
-| `SUBSTITUTE_BYTE` | `$3f` | what an unmappable character becomes |
+| `SUBSTITUTE_BYTE` | `$3f` | what an unmappable character becomes in text |
 | `DOS_VERSION_BYTE` | `$41` | the byte at `$02` of the BAM |
 | `DOS_TYPE` | `"2a"` | the DOS type a 1541 stamps in |
 | `HEADER_OFFSET` | `$90` | where the disk header sits |

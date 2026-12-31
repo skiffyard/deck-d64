@@ -85,6 +85,20 @@ d64.findFiles($img, "h?llo");      # ? is one character
 `*` matches the rest of the name and ends the pattern. `findFiles` returns an
 empty list when nothing matches.
 
+## Names that read alike
+
+Several slots can hold the same name, or names that decode to the same text. A
+name finds the first of them; an entry from `listFiles` finds any:
+
+```jennifer
+def files as list of d64.Entry init d64.listFiles($img);
+def raw as bytes init d64.readEntry($img, $files[1]);
+$img = d64.deleteEntry($img, $files[1]);
+```
+
+Both throw when the slot no longer holds that entry, so list the files again
+after a change to it.
+
 ## Rename and lock
 
 ```jennifer
@@ -95,7 +109,7 @@ $img = d64.unlockFile($img, "hello");
 
 `renameFile` rewrites the name only, and the lock calls only the lock bit;
 the rest of the slot, such as the side-sector pointer of a REL file, stays. It throws if the new name is taken
-(the same name in another case is allowed) or over 16 PETSCII bytes.
+(the same name in another case is allowed) or not a [filename](petscii.md#filenames).
 `deleteFile` throws on a locked file.
 
 ## Chain growth
@@ -109,4 +123,6 @@ len(d64.directorySectors($img));   # 1 fresh, 2 after nine files
 
 Scratched slots are reused before the chain grows. With all 144 slots taken,
 `writeFile` throws a full-directory error, distinct from disk-full.
-`directorySectors` throws on a chain that leaves track 18 or loops.
+`directorySectors` throws on a chain that leaves track 18, loops or runs
+through the BAM. `writeFile` throws rather than extend the directory into the
+BAM or a block already in the chain, which a damaged BAM can show as free.

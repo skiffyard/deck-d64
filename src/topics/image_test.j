@@ -559,3 +559,26 @@ func openRubbish() {
     fs.writeBytes($path, zeroBytes(4096));
     open($path);
 }
+
+func readAtWithAHugeLength() {
+    readAt(formatDisk("d", "01"), 1, 0x7fffffffffffffff);
+}
+
+func readAtWithAHugeOffset() {
+    readAt(formatDisk("d", "01"), 0x7fffffffffffffff, 1);
+}
+
+func readBlocksWithAHugeCount() {
+    readBlocks(formatDisk("d", "01"), Link{track: 1, sector: 1}, 0x7fffffffffffffff);
+}
+
+func patchSectorWithAHugeOffset() {
+    patchSector(formatDisk("d", "01"), 1, 0, 0x7fffffffffffffff, binary.make(1));
+}
+
+func testHugeRangesAreDeckErrors() {
+    testing.assertThrows("readAtWithAHugeLength", ERROR_KIND);
+    testing.assertThrows("readAtWithAHugeOffset", ERROR_KIND);
+    testing.assertThrows("readBlocksWithAHugeCount", ERROR_KIND);
+    testing.assertThrows("patchSectorWithAHugeOffset", ERROR_KIND);
+}
